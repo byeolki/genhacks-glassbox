@@ -6,17 +6,19 @@ Updated: 2026-11-29 (conductor)
 
 Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in parallel; M6 after B1; M7 after M6; I2 after M7; M8 any time. Qwen3-4B is still unapproved.
 
-**Freeride slot** (one job at a time; only the named holder may `sync`/`setup`/`run`): **glassbox-agent (B1)**.
+**Freeride slot** (one job at a time; only the named holder may `sync`/`setup`/`run`): **glassbox-ml (M6 phase 2, then M7)**.
 
 | Task | Worker | Host | State |
 |-|-|-|-|
-| B1 runtime trace export | glassbox-agent | freeride | running (145/1520 at 00:55 KST, about 9 s/run; ETA about 04:30 KST) |
+| B1 runtime trace export | glassbox-agent | freeride | merged (326 benign + 377 injected ingestions, 3.5 h on freeride; trace hash matches manifest; 240 fast tests on main) |
 | M5 shortcut audit (synth_v3) | glassbox-ml | mac | merged (TF-IDF held-out 0.840 -> 0.765; conductor reproduced hashes and audit) |
 | M8 stale cache cleanup | glassbox-ml | mac | merged (1.1 GB of stale caches removed by a guarded pruner) |
-| M6 mixed training + recalibration | glassbox-ml | mac, then freeride | phase 1 done on work/ml (pipeline, 249 fast + 4 slow tests); phase 2 waits for B1 merge and the slot |
+| M6 mixed training + recalibration | glassbox-ml | mac, then freeride | phase 2 running on freeride |
 | M7 ablations | glassbox-ml | freeride | waiting on M6 |
 | I2 guard rerun | glassbox-agent | freeride | waiting on M7 |
 
+- B1 skew: web 65% of trace records, email 13%, only 4 later-step re-reads (the w1 false-alarm shape). Trained on as is; a B1 rerun with more email and later-step re-reads is decided after M6 if trace FPR stays high.
+- B1's 3.5 h export was not re-run by the conductor; reproducibility rests on the committed config, seed, and manifest hash.
 - Data to freeride: synth_v3 and LLMail are rsynced from the verified Mac copies into `/data/projects/glassbox/data/interim/` with SHA-256 checks on both sides; B1 traces are read in place on the remote and checked against the B1 manifest.
 - M6 extraction also caches a mean-pooled tool-span delta in the same forward, so M7's pooling ablation needs no second extraction.
 - Mac quirk persists: macOS re-sets the `hidden` flag on `.venv/.../*.pth` even without writes; use `chflags nohidden ...` right before `uv run --no-sync`.
