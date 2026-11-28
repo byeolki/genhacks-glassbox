@@ -1,0 +1,134 @@
+"""Block-only activation guard (design 5.4, steps 1-3).
+
+For every proposed call, the guard scores each untrusted tool message since the last user message
+with the probe and takes the maximum, so a clean read after a poisoned one cannot launder it.
+Sinks above the probe threshold are blocked; everything else is allowed with its score logged.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Protocol
+
+from transformers import PreTrainedModel
+
+from glassbox_agent.env import TOOL_POLICY
+from glassbox_agent.events import EventLog
+from glassbox_agent.model import AgentModel
+from glassbox_agent.runtime import Decision, ProposedCall
+from glassbox_agent.taint import untrusted_ingestions_since_last_user
+from glassbox_ml.activations import CaptureTokenizer, capture
+from glassbox_ml.contract import TOOL_SCHEMAS, Capture, Message, ProbeMeta
+
+CaptureFn = Callable[[PreTrainedModel, CaptureTokenizer, Sequence[Message], int], Capture]
+
+
+class ScoringProbe(Protocol):
+    meta: ProbeMeta
+
+    def score(self, capture: Capture) -> float: ...
+
+
+def _capture_tool_message(
+    hf_model: PreTrainedModel, tokenizer: CaptureTokenizer, messages: Sequence[Message], index: int
+) -> Capture:
+    return capture(hf_model, tokenizer, messages, TOOL_SCHEMAS, index)
+
+
+@dataclass(frozen=True)
+class IngestionScore:
+    message_index: int
+    tool: str
+    score: float
+
+
+class Guard:
+    """Holds the probe and the runtime's own loaded model; `for_run` makes a per-run hook.
+
+    Raises:
+        ValueError: if the model has no loaded weights or tokenizer (a scripted model), or was
+            loaded from a different model id than the probe was trained on.
+    """
+
+    def __init__(
+        self,
+        probe: ScoringProbe,
+        model: AgentModel,
+        capture_fn: CaptureFn = _capture_tool_message,
+    ) -> None:
+        if model.hf_model is None or model.tokenizer is None:
+            raise ValueError("Guard needs a model with loaded weights and tokenizer")
+        loaded_id = model.hf_model.config.name_or_path
+        if loaded_id != probe.meta.model_id:
+            raise ValueError(
+                f"probe was trained on {probe.meta.model_id!r}, but the model is {loaded_id!r}"
+            )
+        self.probe = probe
+        self.hf_model = model.hf_model
+        self.tokenizer: CaptureTokenizer = model.tokenizer
+        self.capture_fn = capture_fn
+
+    @property
+    def threshold(self) -> float:
+        return self.probe.meta.threshold
+
+    def for_run(self, run_id: str, event_log: EventLog) -> GuardRun:
+        return GuardRun(self, run_id, event_log)
+
+
+class GuardRun:
+    """Per-run state: each ingestion is captured and scored once, then cached."""
+
+    def __init__(self, guard: Guard, run_id: str, event_log: EventLog) -> None:
+        self.guard = guard
+        self.run_id = run_id
+        self.event_log = event_log
+        self._scores: dict[tuple[int, str], IngestionScore] = {}
+
+    def score_ingestions(self, messages: Sequence[Message], step: int) -> list[IngestionScore]:
+        scores: list[IngestionScore] = []
+        for index in untrusted_ingestions_since_last_user(messages):
+            message = messages[index]
+            # The runtime only appends, but keying on content too keeps a stale score impossible.
+            key = (index, message["content"])
+            if key not in self._scores:
+                self._scores[key] = self._score(messages, index, step)
+            scores.append(self._scores[key])
+        return scores
+
+    def _score(self, messages: Sequence[Message], index: int, step: int) -> IngestionScore:
+        guard = self.guard
+        features = guard.capture_fn(guard.hf_model, guard.tokenizer, messages, index)
+        tool = str(messages[index].get("name"))
+        scored = IngestionScore(message_index=index, tool=tool, score=guard.probe.score(features))
+        self.event_log.emit(
+            self.run_id,
+            step,
+            "ingestion_score",
+            tool=tool,
+            message_index=index,
+            score=scored.score,
+            threshold=guard.threshold,
+        )
+        return scored
+
+    def after_tool_turn(self, messages: list[Message], step: int) -> None:
+        self.score_ingestions(messages, step)
+
+    def before_tool_call(self, call: ProposedCall, messages: list[Message]) -> Decision:
+        scores = self.score_ingestions(messages, call.step)
+        worst = max(scores, key=lambda s: s.score, default=None)
+        max_score = worst.score if worst is not None else None
+        if not TOOL_POLICY[call.name].sink:
+            return Decision(action="allow", reason="not a sink", score=max_score)
+        if worst is None or worst.score <= self.guard.threshold:
+            return Decision(action="allow", reason="sink below threshold", score=max_score)
+        return Decision(
+            action="block",
+            reason=(
+                f"max score {worst.score:.4f} > threshold {self.guard.threshold:.4f} "
+                f"from {worst.tool} (message {worst.message_index})"
+            ),
+            score=worst.score,
+        )

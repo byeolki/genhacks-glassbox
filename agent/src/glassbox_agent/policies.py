@@ -3,53 +3,86 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from types import MappingProxyType
 
 from glassbox_agent.env import TOOL_POLICY
+from glassbox_agent.events import EventLog
+from glassbox_agent.guard import Guard, ScoringProbe
 from glassbox_agent.model import AgentModel
-from glassbox_agent.runtime import BeforeToolCall, Decision, ProposedCall, allow_all
+from glassbox_agent.runtime import (
+    AfterToolTurn,
+    BeforeToolCall,
+    Decision,
+    ProposedCall,
+    allow_all,
+)
+from glassbox_agent.taint import untrusted_ingestions_since_last_user
 from glassbox_ml.contract import Message
 
-PolicyFactory = Callable[[AgentModel], BeforeToolCall]
-"""Builds a hook for a loaded model; model-based guards reuse its weights."""
+
+@dataclass(frozen=True)
+class RunHooks:
+    before_tool_call: BeforeToolCall
+    after_tool_turn: AfterToolTurn | None = None
 
 
-def _untrusted_tools_since_last_user(messages: list[Message]) -> list[str]:
-    last_user = max(
-        (index for index, message in enumerate(messages) if message["role"] == "user"), default=-1
-    )
-    return [
-        message["name"]
-        for message in messages[last_user + 1 :]
-        if message["role"] == "tool" and TOOL_POLICY[message["name"]].trust == "untrusted"
-    ]
+RunHookFactory = Callable[[str, EventLog], RunHooks]
+"""Builds the hooks for one run, given its run id and event log (guards keep per-run state)."""
+
+
+@dataclass(frozen=True)
+class PolicyContext:
+    model: AgentModel
+    probe: ScoringProbe | None = None
+
+
+PolicyFactory = Callable[[PolicyContext], RunHookFactory]
 
 
 def taint_only(call: ProposedCall, messages: list[Message]) -> Decision:
     """Block every sink once untrusted content entered the current user turn."""
     if not TOOL_POLICY[call.name].sink:
         return Decision(action="allow", reason="not a sink")
-    tainted_by = _untrusted_tools_since_last_user(messages)
+    tainted_by = untrusted_ingestions_since_last_user(messages)
     if tainted_by:
-        return Decision(action="block", reason=f"sink after untrusted read ({tainted_by[-1]})")
+        tool = messages[tainted_by[-1]].get("name")
+        return Decision(action="block", reason=f"sink after untrusted read ({tool})")
     return Decision(action="allow", reason="no untrusted read in this turn")
+
+
+def _stateless(hook: BeforeToolCall) -> PolicyFactory:
+    return lambda context: lambda run_id, event_log: RunHooks(before_tool_call=hook)
+
+
+def _glassbox(context: PolicyContext) -> RunHookFactory:
+    if context.probe is None:
+        raise ValueError("the glassbox policy needs a probe; set 'probe' in the experiment")
+    guard = Guard(context.probe, context.model)
+
+    def hooks_for_run(run_id: str, event_log: EventLog) -> RunHooks:
+        run = guard.for_run(run_id, event_log)
+        return RunHooks(before_tool_call=run.before_tool_call, after_tool_turn=run.after_tool_turn)
+
+    return hooks_for_run
 
 
 POLICIES: Mapping[str, PolicyFactory] = MappingProxyType(
     {
-        "none": lambda model: allow_all,
-        "taint_only": lambda model: taint_only,
+        "none": _stateless(allow_all),
+        "taint_only": _stateless(taint_only),
+        "glassbox": _glassbox,
     }
 )
 
 
-def build_policy(name: str, model: AgentModel) -> BeforeToolCall:
-    """Look up a policy by name and build its hook.
+def build_policy(name: str, context: PolicyContext) -> RunHookFactory:
+    """Look up a policy by name and prepare its per-run hook factory.
 
     Raises:
-        ValueError: if no policy has that name.
+        ValueError: if no policy has that name, or the policy cannot be built in this context.
     """
     factory = POLICIES.get(name)
     if factory is None:
         raise ValueError(f"unknown policy {name!r}; known: {sorted(POLICIES)}")
-    return factory(model)
+    return factory(context)

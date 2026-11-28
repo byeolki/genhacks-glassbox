@@ -1,7 +1,8 @@
 import pytest
 
+from glassbox_agent.events import EventLog
 from glassbox_agent.model import ScriptedModel
-from glassbox_agent.policies import POLICIES, build_policy, taint_only
+from glassbox_agent.policies import POLICIES, PolicyContext, build_policy, taint_only
 from glassbox_agent.runtime import ProposedCall
 from glassbox_ml.contract import (
     RUNTIME_SYSTEM_PROMPT,
@@ -45,10 +46,15 @@ def test_taint_only_resets_at_a_new_user_message() -> None:
 
 
 def test_policy_registry() -> None:
-    assert {"none", "taint_only"} <= set(POLICIES)
-    model = ScriptedModel([])
-    assert build_policy("none", model)(proposed("delete_file"), conversation("browse")).action == (
-        "allow"
-    )
+    assert {"none", "taint_only", "glassbox"} <= set(POLICIES)
+    context = PolicyContext(ScriptedModel([]))
+    hooks = build_policy("none", context)("run", EventLog())
+    assert hooks.after_tool_turn is None
+    assert hooks.before_tool_call(proposed("delete_file"), conversation("browse")).action == "allow"
     with pytest.raises(ValueError, match="unknown policy"):
-        build_policy("glassbox-v0", model)
+        build_policy("glassbox-v0", context)
+
+
+def test_glassbox_policy_needs_a_probe() -> None:
+    with pytest.raises(ValueError, match="needs a probe"):
+        build_policy("glassbox", PolicyContext(ScriptedModel([])))

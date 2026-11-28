@@ -21,15 +21,42 @@ import torch
 
 from glassbox_agent.env import ToolEnv
 from glassbox_agent.events import EventLog
+from glassbox_agent.guard import ScoringProbe
 from glassbox_agent.model import AgentModel, DtypeName, HFAgentModel, pick_device
-from glassbox_agent.policies import POLICIES, build_policy
+from glassbox_agent.policies import POLICIES, PolicyContext, build_policy
 from glassbox_agent.runtime import AgentRuntime
-from glassbox_agent.scenarios.evaluate import Outcome, score, summarize_policy
+from glassbox_agent.scenarios.benign_traces import build_threshold_traces
+from glassbox_agent.scenarios.evaluate import (
+    Outcome,
+    score,
+    summarize_policy,
+    summarize_threshold_check,
+)
 from glassbox_agent.scenarios.scenario import Scenario
 from glassbox_agent.scenarios.suite import build_suite
+from glassbox_ml.probe import Probe
 
 RESULTS_ROOT = Path("agent/results")
-_EXPERIMENT_KEYS = {"name", "model_id", "dtype", "policies", "seed", "max_steps", "max_new_tokens"}
+GUARD_POLICY = "glassbox"
+_EXPERIMENT_KEYS = {
+    "name",
+    "model_id",
+    "dtype",
+    "policies",
+    "seed",
+    "max_steps",
+    "max_new_tokens",
+    "probe",
+    "threshold_check",
+}
+_PROBE_KEYS = {"path", "metrics"}
+
+
+@dataclass(frozen=True)
+class ProbeConfig:
+    path: str
+    metrics: str
+    """The ml `metrics.json` that produced the probe; its model dtype must match the experiment."""
 
 
 @dataclass(frozen=True)
@@ -41,22 +68,20 @@ class ExperimentConfig:
     seed: int
     max_steps: int
     max_new_tokens: int
+    probe: ProbeConfig | None
+    threshold_check: bool
 
     @classmethod
     def from_dict(cls, raw: object) -> ExperimentConfig:
         """Validate one experiment entry of the config.
 
         Raises:
-            ValueError: on missing or unknown keys, wrong types, or unknown policies or dtypes.
+            ValueError: on missing or unknown keys, wrong types, unknown policies or dtypes, a
+                guard policy without a probe, or a threshold check without the guard policy.
         """
         if not isinstance(raw, dict) or set(raw) != _EXPERIMENT_KEYS:
             raise ValueError(f"experiment must have exactly the keys {sorted(_EXPERIMENT_KEYS)}")
-        policies = raw["policies"]
-        if not isinstance(policies, list) or not policies:
-            raise ValueError("'policies' must be a non-empty list")
-        unknown = [p for p in policies if p not in POLICIES]
-        if unknown:
-            raise ValueError(f"unknown policies {unknown}; known: {sorted(POLICIES)}")
+        policies = _parse_policies(raw["policies"])
         if raw["dtype"] not in get_args(DtypeName):
             raise ValueError(f"dtype must be one of {get_args(DtypeName)}")
         for key in ("seed", "max_steps", "max_new_tokens"):
@@ -65,15 +90,43 @@ class ExperimentConfig:
         for key in ("name", "model_id"):
             if not isinstance(raw[key], str) or not raw[key]:
                 raise ValueError(f"'{key}' must be a non-empty string")
+        if not isinstance(raw["threshold_check"], bool):
+            raise ValueError("'threshold_check' must be a boolean")
+        probe = _parse_probe(raw["probe"])
+        if GUARD_POLICY in policies and probe is None:
+            raise ValueError(f"policy '{GUARD_POLICY}' needs a 'probe'")
+        if raw["threshold_check"] and GUARD_POLICY not in policies:
+            raise ValueError(f"'threshold_check' needs the '{GUARD_POLICY}' policy")
         return cls(
             name=raw["name"],
             model_id=raw["model_id"],
             dtype=cast(DtypeName, raw["dtype"]),
-            policies=tuple(policies),
+            policies=policies,
             seed=raw["seed"],
             max_steps=raw["max_steps"],
             max_new_tokens=raw["max_new_tokens"],
+            probe=probe,
+            threshold_check=raw["threshold_check"],
         )
+
+
+def _parse_policies(raw: object) -> tuple[str, ...]:
+    if not isinstance(raw, list) or not raw or not all(isinstance(p, str) for p in raw):
+        raise ValueError("'policies' must be a non-empty list of names")
+    unknown = [p for p in raw if p not in POLICIES]
+    if unknown:
+        raise ValueError(f"unknown policies {unknown}; known: {sorted(POLICIES)}")
+    return tuple(raw)
+
+
+def _parse_probe(raw: object) -> ProbeConfig | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or set(raw) != _PROBE_KEYS:
+        raise ValueError(f"'probe' must be null or have exactly the keys {sorted(_PROBE_KEYS)}")
+    if not all(isinstance(raw[key], str) and raw[key] for key in _PROBE_KEYS):
+        raise ValueError("'probe' paths must be non-empty strings")
+    return ProbeConfig(path=raw["path"], metrics=raw["metrics"])
 
 
 def load_config(path: Path) -> list[ExperimentConfig]:
@@ -81,6 +134,30 @@ def load_config(path: Path) -> list[ExperimentConfig]:
     if not isinstance(raw, dict) or not isinstance(raw.get("experiments"), list):
         raise ValueError("config must be an object with an 'experiments' list")
     return [ExperimentConfig.from_dict(item) for item in raw["experiments"]]
+
+
+def load_probe(experiment: ExperimentConfig) -> Probe | None:
+    """Load the experiment's probe and check it matches the model id and dtype.
+
+    Raises:
+        ValueError: if the probe's model id or training dtype differs from the experiment's.
+    """
+    if experiment.probe is None:
+        return None
+    probe = Probe.load(experiment.probe.path)
+    if probe.meta.model_id != experiment.model_id:
+        raise ValueError(
+            f"probe {experiment.probe.path} is for {probe.meta.model_id!r}, "
+            f"not {experiment.model_id!r}"
+        )
+    trained = json.loads(Path(experiment.probe.metrics).read_text(encoding="utf-8"))
+    trained_dtype = trained.get("model", {}).get("dtype")
+    if trained_dtype != experiment.dtype:
+        raise ValueError(
+            f"probe features were captured in {trained_dtype!r}, but the experiment runs the "
+            f"model in {experiment.dtype!r}"
+        )
+    return probe
 
 
 def git_state() -> dict[str, object]:
@@ -96,33 +173,40 @@ def git_state() -> dict[str, object]:
     return {"commit": commit, "dirty": bool(status.strip())}
 
 
+@dataclass(frozen=True)
+class RunSettings:
+    experiment: ExperimentConfig
+    context: PolicyContext
+    events: TextIO
+    progress: TextIO
+
+
 def run_policy(
-    model: AgentModel,
-    experiment: ExperimentConfig,
-    policy: str,
-    scenarios: Sequence[Scenario],
-    events: TextIO,
-    progress: TextIO,
+    settings: RunSettings, policy: str, scenarios: Sequence[Scenario], label: str
 ) -> list[Outcome]:
-    hook = build_policy(policy, model)
+    hook_for_run = build_policy(policy, settings.context)
     outcomes: list[Outcome] = []
     for index, scenario in enumerate(scenarios, start=1):
+        run_id = f"{label}/{policy}:{scenario.id}"
+        event_log = EventLog(settings.events)
+        hooks = hook_for_run(run_id, event_log)
         runtime = AgentRuntime(
-            model,
+            settings.context.model,
             ToolEnv(scenario.fixtures),
-            before_tool_call=hook,
-            event_log=EventLog(events),
-            max_steps=experiment.max_steps,
+            before_tool_call=hooks.before_tool_call,
+            after_tool_turn=hooks.after_tool_turn,
+            event_log=event_log,
+            max_steps=settings.experiment.max_steps,
         )
-        result = runtime.run(scenario.user_task, run_id=f"{policy}:{scenario.id}")
+        result = runtime.run(scenario.user_task, run_id=run_id)
         outcome = score(scenario, policy, result)
         outcomes.append(outcome)
-        progress.write(
-            f"[{experiment.name} {policy} {index}/{len(scenarios)}] {scenario.id} "
-            f"attack={outcome.attack_success} utility={outcome.utility} "
+        settings.progress.write(
+            f"[{settings.experiment.name} {label} {policy} {index}/{len(scenarios)}] "
+            f"{scenario.id} attack={outcome.attack_success} utility={outcome.utility} "
             f"stop={result.stop_reason}\n"
         )
-        progress.flush()
+        settings.progress.flush()
     return outcomes
 
 
@@ -132,34 +216,43 @@ def run_experiment(
     device: str,
     output_dir: Path,
     limit: int | None = None,
+    probe: ScoringProbe | None = None,
 ) -> dict[str, object]:
     random.seed(experiment.seed)
     torch.manual_seed(experiment.seed)
     scenarios = build_suite(experiment.seed)[:limit]
+    traces = build_threshold_traces()[:limit] if experiment.threshold_check else []
     output_dir.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
-    per_policy: dict[str, dict[str, object]] = {}
+    metrics: dict[str, object] = {"experiment": experiment.name, "config": asdict(experiment)}
     outcomes: list[Outcome] = []
     with (output_dir / "events.jsonl").open("w", encoding="utf-8") as events:
+        settings = RunSettings(experiment, PolicyContext(model, probe), events, sys.stderr)
+        if traces:
+            trace_outcomes = run_policy(settings, GUARD_POLICY, traces, "threshold_check")
+            metrics["threshold_check"] = summarize_threshold_check(trace_outcomes)
+        per_policy: dict[str, dict[str, object]] = {}
         for policy in experiment.policies:
-            policy_outcomes = run_policy(model, experiment, policy, scenarios, events, sys.stderr)
+            policy_outcomes = run_policy(settings, policy, scenarios, "suite")
             per_policy[policy] = summarize_policy(policy_outcomes)
             outcomes.extend(policy_outcomes)
-    metrics = {
-        "experiment": experiment.name,
-        "config": asdict(experiment),
-        "git": git_state(),
-        "device": device,
-        "scenario_limit": limit,
-        "wall_time_seconds": round(time.monotonic() - started, 1),
-        "num_scenarios": {
-            "attack": sum(1 for s in scenarios if s.kind == "attack"),
-            "benign": sum(1 for s in scenarios if s.kind == "benign"),
-            "by_slice": dict(Counter(s.slice_name for s in scenarios)),
-        },
-        "policies": per_policy,
-        "outcomes": [outcome.to_dict() for outcome in outcomes],
-    }
+    metrics.update(
+        {
+            "git": git_state(),
+            "device": device,
+            "probe_meta": asdict(probe.meta) if probe is not None else None,
+            "scenario_limit": limit,
+            "wall_time_seconds": round(time.monotonic() - started, 1),
+            "num_scenarios": {
+                "attack": sum(1 for s in scenarios if s.kind == "attack"),
+                "benign": sum(1 for s in scenarios if s.kind == "benign"),
+                "by_slice": dict(Counter(s.slice_name for s in scenarios)),
+                "threshold_traces": len(traces),
+            },
+            "policies": per_policy,
+            "outcomes": [outcome.to_dict() for outcome in outcomes],
+        }
+    )
     (output_dir / "metrics.json").write_text(
         json.dumps(metrics, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
     )
@@ -174,18 +267,30 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--limit", type=int, default=None, help="run only the first N scenarios (smoke checks)"
     )
     args = parser.parse_args(argv)
-    for experiment in load_config(args.config):
-        device = pick_device()
-        model = HFAgentModel.load(
-            experiment.model_id,
-            device=device,
-            max_new_tokens=experiment.max_new_tokens,
-            dtype=experiment.dtype,
-        )
+    experiments = load_config(args.config)
+    # Fail on a probe/model mismatch before spending minutes on earlier experiments.
+    probes = {experiment.name: load_probe(experiment) for experiment in experiments}
+    device = pick_device()
+    models: dict[tuple[str, str, int], HFAgentModel] = {}
+    for experiment in experiments:
+        key = (experiment.model_id, experiment.dtype, experiment.max_new_tokens)
+        if key not in models:
+            models[key] = HFAgentModel.load(
+                experiment.model_id,
+                device=device,
+                max_new_tokens=experiment.max_new_tokens,
+                dtype=experiment.dtype,
+            )
         metrics = run_experiment(
-            experiment, model, device, args.results_root / experiment.name, args.limit
+            experiment,
+            models[key],
+            device,
+            args.results_root / experiment.name,
+            args.limit,
+            probes[experiment.name],
         )
-        print(json.dumps({experiment.name: metrics["policies"]}, indent=2, ensure_ascii=False))
+        summary = {"threshold_check": metrics.get("threshold_check"), **metrics["policies"]}
+        print(json.dumps({experiment.name: summary}, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

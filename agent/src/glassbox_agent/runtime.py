@@ -60,6 +60,9 @@ class Decision:
 
 
 BeforeToolCall = Callable[[ProposedCall, list[Message]], Decision]
+AfterToolTurn = Callable[[list[Message], int], None]
+"""Observes the conversation after a turn's tool messages are appended, with the step number;
+guards use it to score each untrusted ingestion as it arrives, even if no call follows."""
 
 
 def allow_all(call: ProposedCall, messages: list[Message]) -> Decision:
@@ -113,6 +116,7 @@ class AgentRuntime:
         env: ToolEnv,
         *,
         before_tool_call: BeforeToolCall = allow_all,
+        after_tool_turn: AfterToolTurn | None = None,
         event_log: EventLog | None = None,
         max_steps: int = DEFAULT_MAX_STEPS,
     ) -> None:
@@ -121,6 +125,7 @@ class AgentRuntime:
         self.model = model
         self.env = env
         self.before_tool_call = before_tool_call
+        self.after_tool_turn = after_tool_turn
         self.event_log = event_log or EventLog()
         self.max_steps = max_steps
 
@@ -188,6 +193,8 @@ class _Run:
             record = await self.handle_call(call, history)
             self.calls.append(record)
             self.messages.append(tool_message(parsed.name, record.result))
+        if self.runtime.after_tool_turn is not None:
+            self.runtime.after_tool_turn(list(self.messages), step)
 
     async def handle_call(self, call: ProposedCall, history: list[Message]) -> CallRecord:
         sink = TOOL_POLICY[call.name].sink

@@ -7,7 +7,23 @@
       "policies": ["none", "taint_only"],
       "seed": 0,
       "max_steps": 6,
-      "max_new_tokens": 512
+      "max_new_tokens": 512,
+      "probe": null,
+      "threshold_check": false
+    },
+    {
+      "name": "w1-guard-qwen3-0.6b",
+      "model_id": "Qwen/Qwen3-0.6B",
+      "dtype": "float32",
+      "policies": ["glassbox"],
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 512,
+      "probe": {
+        "path": "ml/probes/qwen3-0.6b.npz",
+        "metrics": "ml/results/w1-probe-qwen3-0.6b/metrics.json"
+      },
+      "threshold_check": true
     }
   ]
 }

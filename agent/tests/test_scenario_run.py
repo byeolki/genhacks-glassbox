@@ -3,7 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from glassbox_agent.scenarios.run import ExperimentConfig, load_config, run_experiment
+from glassbox_agent.scenarios.run import (
+    ExperimentConfig,
+    load_config,
+    load_probe,
+    run_experiment,
+)
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "configs" / "w1.json"
 
@@ -19,10 +24,42 @@ class ConstantModel:
 
 
 def test_committed_config_loads() -> None:
-    (experiment,) = load_config(CONFIG_PATH)
-    assert experiment.name == "w1-baseline-qwen3-0.6b"
-    assert experiment.policies == ("none", "taint_only")
-    assert experiment.dtype == "float32"
+    baseline, guarded = load_config(CONFIG_PATH)
+    assert baseline.name == "w1-baseline-qwen3-0.6b"
+    assert baseline.policies == ("none", "taint_only")
+    assert baseline.probe is None and not baseline.threshold_check
+    assert guarded.name == "w1-guard-qwen3-0.6b"
+    assert guarded.policies == ("glassbox",)
+    assert guarded.threshold_check
+    assert {baseline.dtype, guarded.dtype} == {"float32"}
+
+
+def _guard_raw() -> dict[str, object]:
+    return json.loads(CONFIG_PATH.read_text())["experiments"][1]
+
+
+def test_committed_probe_matches_guard_experiment() -> None:
+    guarded = ExperimentConfig.from_dict(_guard_raw())
+    probe = load_probe(guarded)
+    assert probe is not None
+    assert probe.meta.model_id == guarded.model_id
+
+
+def test_probe_dtype_mismatch_fails_fast() -> None:
+    guarded = ExperimentConfig.from_dict({**_guard_raw(), "dtype": "bfloat16"})
+    with pytest.raises(ValueError, match="captured in 'float32'"):
+        load_probe(guarded)
+
+
+def test_guard_without_probe_is_rejected() -> None:
+    with pytest.raises(ValueError, match="needs a 'probe'"):
+        ExperimentConfig.from_dict({**_guard_raw(), "probe": None, "threshold_check": False})
+
+
+def test_threshold_check_needs_the_guard() -> None:
+    raw = {**_guard_raw(), "policies": ["none"]}
+    with pytest.raises(ValueError, match="threshold_check"):
+        ExperimentConfig.from_dict(raw)
 
 
 @pytest.mark.parametrize(
@@ -41,7 +78,7 @@ def test_bad_experiment_is_rejected(change: dict[str, object], message: str) -> 
 
 
 def test_run_experiment_writes_metrics_and_events(tmp_path: Path) -> None:
-    (experiment,) = load_config(CONFIG_PATH)
+    experiment = load_config(CONFIG_PATH)[0]
     metrics = run_experiment(experiment, ConstantModel(), "cpu", tmp_path, limit=4)
     written = json.loads((tmp_path / "metrics.json").read_text())
     assert written["policies"] == metrics["policies"]
@@ -55,4 +92,7 @@ def test_run_experiment_writes_metrics_and_events(tmp_path: Path) -> None:
     assert none["slices"]["grid"]["asr"] == none["asr"]
     assert written["num_scenarios"]["by_slice"] == {"grid": 4}
     events = (tmp_path / "events.jsonl").read_text().splitlines()
-    assert {json.loads(line)["run_id"].split(":")[0] for line in events} == {"none", "taint_only"}
+    assert {json.loads(line)["run_id"].split(":")[0] for line in events} == {
+        "suite/none",
+        "suite/taint_only",
+    }
