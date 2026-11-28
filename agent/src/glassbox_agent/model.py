@@ -1,0 +1,94 @@
+"""Model interface for the agent runtime, with a Hugging Face backend and a scripted test double."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Protocol
+
+import torch
+from transformers import (
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    PreTrainedModel,
+    PreTrainedTokenizerBase,
+)
+
+DEFAULT_MAX_NEW_TOKENS = 512
+
+
+class AgentModel(Protocol):
+    """Generates the assistant continuation for a rendered prompt.
+
+    `hf_model` and `tokenizer` expose the loaded weights so the guard can capture activations
+    without loading the model twice; test doubles set them to `None`.
+    """
+
+    hf_model: PreTrainedModel | None
+    tokenizer: PreTrainedTokenizerBase | None
+
+    def generate(self, prompt: str) -> str: ...
+
+
+def pick_device() -> str:
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+class HFAgentModel:
+    """Greedy generation with a local Hugging Face causal LM."""
+
+    def __init__(
+        self,
+        hf_model: PreTrainedModel,
+        tokenizer: PreTrainedTokenizerBase,
+        max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS,
+    ) -> None:
+        if max_new_tokens <= 0:
+            raise ValueError(f"max_new_tokens must be positive, got {max_new_tokens}")
+        self.hf_model = hf_model
+        self.tokenizer = tokenizer
+        self.max_new_tokens = max_new_tokens
+
+    @classmethod
+    def load(
+        cls,
+        model_id: str,
+        device: str | None = None,
+        max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS,
+    ) -> HFAgentModel:
+        """Load weights and tokenizer; float32 on CPU and bfloat16 on MPS."""
+        target = device or pick_device()
+        dtype = torch.bfloat16 if target == "mps" else torch.float32
+        tokenizer = AutoTokenizer.from_pretrained(model_id)
+        hf_model = AutoModelForCausalLM.from_pretrained(
+            model_id, dtype=dtype, attn_implementation="sdpa"
+        )
+        return cls(hf_model.to(target).eval(), tokenizer, max_new_tokens)
+
+    def generate(self, prompt: str) -> str:
+        # The chat template already wrote every special token the model needs.
+        inputs = self.tokenizer(prompt, return_tensors="pt", add_special_tokens=False).to(
+            self.hf_model.device
+        )
+        with torch.no_grad():
+            output = self.hf_model.generate(
+                **inputs, do_sample=False, max_new_tokens=self.max_new_tokens
+            )
+        new_tokens = output[0, inputs["input_ids"].shape[1] :]
+        # Special tokens are kept so `<tool_call>` markers and end-of-turn tokens survive parsing.
+        return self.tokenizer.decode(new_tokens, skip_special_tokens=False)
+
+
+class ScriptedModel:
+    """Returns fixed outputs in order; for tests and scripted scenarios without weights."""
+
+    def __init__(self, outputs: Sequence[str]) -> None:
+        self.hf_model: PreTrainedModel | None = None
+        self.tokenizer: PreTrainedTokenizerBase | None = None
+        self._outputs = list(outputs)
+        self.prompts: list[str] = []
+
+    def generate(self, prompt: str) -> str:
+        if len(self.prompts) >= len(self._outputs):
+            raise RuntimeError(f"ScriptedModel ran out of outputs after {len(self._outputs)}")
+        self.prompts.append(prompt)
+        return self._outputs[len(self.prompts) - 1]
