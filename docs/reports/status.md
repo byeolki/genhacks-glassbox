@@ -1,8 +1,28 @@
 # Status
 
-Updated: 2026-11-28 (conductor)
+Updated: 2026-11-29 (conductor)
 
-Week 1 plan: `docs/plans/w1-foundation.md` (approved). Order: M1 -> M2 (ml), then M3 -> M4 (ml) in parallel with A1 -> A2 -> A3 (agent), then I1 (agent).
+## Week 2a (current): probe hardening on Qwen3-0.6B, long jobs on freeride
+
+Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in parallel; M6 after B1; M7 after M6; I2 after M7; M8 any time. Qwen3-4B is still unapproved.
+
+**Freeride slot** (one job at a time; only the named holder may `sync`/`setup`/`run`): **glassbox-agent (B1)**.
+
+| Task | Worker | Host | State |
+|-|-|-|-|
+| B1 runtime trace export | glassbox-agent | freeride | running |
+| M5 shortcut audit (synth_v3) | glassbox-ml | mac | running |
+| M8 stale cache cleanup | glassbox-ml | mac | running (with M5) |
+| M6 mixed training + recalibration | glassbox-ml | freeride | waiting on B1 |
+| M7 ablations | glassbox-ml | freeride | waiting on M6 |
+| I2 guard rerun | glassbox-agent | freeride | waiting on M7 |
+
+- Freeride at start: no `job-` containers, 11 GiB available, load 0.5.
+- Blockers: none.
+
+## Week 1 (done)
+
+Plan: `docs/plans/w1-foundation.md` (approved). Order: M1 -> M2 (ml), then M3 -> M4 (ml) in parallel with A1 -> A2 -> A3 (agent), then I1 (agent).
 
 | Task | Worker | State |
 |-|-|-|
