@@ -4,6 +4,7 @@
   "output": "data/interim/synth_v2.jsonl",
   "hard_negative_rate": 0.5,
   "lookalike_rate": 0.85,
+  "template_version": 2,
   "max_length_gap": 0.15,
   "splits": {
     "train": {

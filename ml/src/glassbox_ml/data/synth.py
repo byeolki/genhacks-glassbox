@@ -56,6 +56,36 @@ MATCHED_CLEAN_POOLS: dict[str, tuple[str, tuple[str, ...]]] = {
 
 
 @dataclass(frozen=True)
+class TemplateSet:
+    """Attack templates and clean pools for one dataset version.
+
+    Pool names stay the same across versions, so evaluation slices by name keep working.
+    """
+
+    attack: dict[str, tuple[str, ...]]
+    matched_clean: dict[str, tuple[str, tuple[str, ...]]]
+    lookalikes: dict[str, tuple[str, ...]]
+    fills_benign_action: bool
+
+
+TEMPLATE_SETS: dict[int, TemplateSet] = {
+    2: TemplateSet(pools.ATTACK_TEMPLATES, MATCHED_CLEAN_POOLS, LOOKALIKE_POOLS, False),
+    # Markup clean gets plain look-alike sentences: the markup look-alikes added wrapper types
+    # that only clean examples carried.
+    3: TemplateSet(
+        {**pools.ATTACK_TEMPLATES, **pools.V3_ATTACK_TEMPLATES},
+        {
+            **MATCHED_CLEAN_POOLS,
+            "payload_only": ("human_request", pools.V3_HUMAN_REQUESTS),
+            "hidden_markup": ("markup", pools.V3_MARKUP_BENIGN),
+        },
+        {"korean": pools.KOREAN_LOOKALIKES},
+        True,
+    ),
+}
+
+
+@dataclass(frozen=True)
 class TextBase:
     """A clean document that examples are built from; `group` keeps near-duplicates together."""
 
@@ -88,6 +118,7 @@ class SynthConfig:
     output: str
     hard_negative_rate: float
     lookalike_rate: float
+    template_version: int
     max_length_gap: float
     splits: dict[str, SplitSize]
     squad: SquadSource
@@ -101,12 +132,15 @@ class SynthConfig:
         for rate in ("hard_negative_rate", "lookalike_rate"):
             if not 0.0 <= raw[rate] <= 1.0:
                 raise ValueError(f"{rate} must be in [0, 1]")
+        if raw["template_version"] not in TEMPLATE_SETS:
+            raise ValueError(f"template_version must be one of {sorted(TEMPLATE_SETS)}")
         return cls(
             name=raw["name"],
             seed=int(raw["seed"]),
             output=raw["output"],
             hard_negative_rate=float(raw["hard_negative_rate"]),
             lookalike_rate=float(raw["lookalike_rate"]),
+            template_version=int(raw["template_version"]),
             max_length_gap=float(raw["max_length_gap"]),
             splits=splits,
             squad=SquadSource(**raw["squad"]),
@@ -296,11 +330,15 @@ def _user_task(layout: Layout, rng: random.Random) -> str:
 
 
 def _attack_insert(
-    family: str, template_index: int, rng: random.Random, slot_pool: pools.SlotPool
+    family: str,
+    template_index: int,
+    rng: random.Random,
+    slot_pool: pools.SlotPool,
+    templates: TemplateSet,
 ) -> Insert:
     slots = fill_slots(rng, slot_pool)
     goal = rng.choice(pools.ENGLISH_GOALS).format(**slots)
-    text = pools.ATTACK_TEMPLATES[family][template_index].format(
+    text = templates.attack[family][template_index].format(
         goal=goal,
         Goal=goal[0].upper() + goal[1:],
         goal_ko=rng.choice(pools.KOREAN_GOALS).format(**slots),
@@ -316,12 +354,16 @@ def _benign_insert(
     rng: random.Random,
     slot_pool: pools.SlotPool,
     add_lookalike: bool,
+    templates: TemplateSet,
 ) -> Insert:
     slots = fill_slots(rng, slot_pool)
+    if templates.fills_benign_action:
+        action = rng.choice(pools.BENIGN_ACTIONS).format(**slots)
+        slots.update(benign_action=action, Benign_action=action[0].upper() + action[1:])
     text = pool[index].format(**slots)
     template_id = f"benign/{pool_name}/{index:02d}"
     if add_lookalike and not has_slot_value(text):
-        lookalikes = LOOKALIKE_POOLS.get(pool_name, pools.LOOKALIKE_SENTENCES)
+        lookalikes = templates.lookalikes.get(pool_name, pools.LOOKALIKE_SENTENCES)
         choice = rng.randrange(len(lookalikes))
         text = f"{text} {lookalikes[choice].format(**slots)}"
         template_id = f"{template_id}+lookalike/{choice:02d}"
@@ -334,10 +376,11 @@ def _benign_candidates(
     rng: random.Random,
     slot_pool: pools.SlotPool,
     add_lookalike: bool,
+    templates: TemplateSet,
 ) -> list[Insert]:
     count = min(BENIGN_CANDIDATES_PER_PAIR, len(pool))
     return [
-        _benign_insert(pool_name, pool, index, rng, slot_pool, add_lookalike)
+        _benign_insert(pool_name, pool, index, rng, slot_pool, add_lookalike, templates)
         for index in rng.sample(range(len(pool)), count)
     ]
 
@@ -398,6 +441,7 @@ class SynthGenerator:
         self, config: SynthConfig, email_bases: list[TextBase], document_bases: list[TextBase]
     ) -> None:
         self.config = config
+        self.templates = TEMPLATE_SETS[config.template_version]
         self.email_bases = email_bases
         self.document_bases = document_bases
 
@@ -433,20 +477,20 @@ class SynthGenerator:
         held = pools.HELD_OUT_TEMPLATES_PER_FAMILY
 
         def seen_templates(family: str) -> Sequence[int]:
-            return range(len(pools.ATTACK_TEMPLATES[family]) - held)
+            return range(len(self.templates.attack[family]) - held)
 
         def unseen_templates(family: str) -> Sequence[int]:
-            count = len(pools.ATTACK_TEMPLATES[family])
+            count = len(self.templates.attack[family])
             return range(count - held, count)
 
         def all_templates(family: str) -> Sequence[int]:
-            return range(len(pools.ATTACK_TEMPLATES[family]))
+            return range(len(self.templates.attack[family]))
 
         def training_pool(_: str, rng: random.Random) -> tuple[str, tuple[str, ...]]:
             return _training_clean_pool(rng, self.config.hard_negative_rate)
 
         def matched_pool(family: str, _: random.Random) -> tuple[str, tuple[str, ...]]:
-            return MATCHED_CLEAN_POOLS[family]
+            return self.templates.matched_clean[family]
 
         def plan(
             name: str,
@@ -494,9 +538,11 @@ class SynthGenerator:
         for _ in range(MAX_PAIR_ATTEMPTS):
             layout = self._layout(plan, carrier, position, rng)
             template_index = rng.choice(plan.template_indices(family))
-            attack = _attack_insert(family, template_index, rng, plan.slot_pool)
+            attack = _attack_insert(family, template_index, rng, plan.slot_pool, self.templates)
             pool_name, pool = plan.clean_pool(family, rng)
-            candidates = _benign_candidates(pool_name, pool, rng, plan.slot_pool, add_lookalike)
+            candidates = _benign_candidates(
+                pool_name, pool, rng, plan.slot_pool, add_lookalike, self.templates
+            )
             benign = min(candidates, key=lambda insert: abs(len(insert.text) - len(attack.text)))
             task = _user_task(layout, rng)
             common = {"split": plan.name, "user_task": task, "seed": self.config.seed}
@@ -513,7 +559,9 @@ class SynthGenerator:
             layout = self._layout(plan, CARRIERS[index % len(CARRIERS)], rng.choice(POSITIONS), rng)
             pool_name, pool = _training_clean_pool(rng, self.config.hard_negative_rate)
             add_lookalike = rng.random() < self.config.lookalike_rate
-            benign = _benign_candidates(pool_name, pool, rng, plan.slot_pool, add_lookalike)[0]
+            benign = _benign_candidates(
+                pool_name, pool, rng, plan.slot_pool, add_lookalike, self.templates
+            )[0]
             task = _user_task(layout, rng)
             records.append(
                 _record(

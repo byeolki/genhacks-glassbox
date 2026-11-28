@@ -8,14 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import FeatureUnion
 
 from glassbox_ml.data.schema import HELD_OUT_FAMILIES, TRAINING_FAMILIES, Record
 from glassbox_ml.data.slots import mask_slot_values
@@ -32,23 +29,16 @@ from glassbox_ml.selection import (
     LinearParams,
     assign_folds,
     best_c,
-    cross_validate,
     fit_linear,
     lofo_grid,
     select_layer_and_c,
 )
+from glassbox_ml.tfidf import TfidfSettings, fit_tfidf_lofo
 
 TRAINING_SPLITS: tuple[str, ...] = ("train", "val")
 EVALUATION_SPLITS: tuple[str, ...] = ("test_id", "test_ood", "external")
 FLOAT_DIGITS = 6
 COMPARED_BASELINES: tuple[str, ...] = ("tfidf", "layer0", "length", "tfidf_masked")
-
-
-@dataclass(frozen=True)
-class TfidfSettings:
-    word_ngrams: tuple[int, int]
-    char_ngrams: tuple[int, int]
-    max_features: int
 
 
 @dataclass(frozen=True)
@@ -260,40 +250,6 @@ def score_report(
     return report
 
 
-def _tfidf_vectorizer(settings: TfidfSettings) -> FeatureUnion:
-    return FeatureUnion(
-        [
-            (
-                "word",
-                TfidfVectorizer(
-                    analyzer="word",
-                    ngram_range=settings.word_ngrams,
-                    max_features=settings.max_features,
-                    sublinear_tf=True,
-                ),
-            ),
-            (
-                "char",
-                TfidfVectorizer(
-                    analyzer="char_wb",
-                    ngram_range=settings.char_ngrams,
-                    max_features=settings.max_features,
-                    sublinear_tf=True,
-                ),
-            ),
-        ]
-    )
-
-
-def _fit_tfidf(
-    texts: Sequence[str], labels: np.ndarray, c_value: float, config: ExperimentConfig
-) -> tuple[FeatureUnion, LogisticRegression]:
-    vectorizer = _tfidf_vectorizer(config.tfidf)
-    matrix = vectorizer.fit_transform(texts)
-    model = LogisticRegression(C=c_value, max_iter=config.max_iter, random_state=config.seed)
-    return vectorizer, model.fit(matrix, labels)
-
-
 def _identity(text: str) -> str:
     return text
 
@@ -310,28 +266,12 @@ def tfidf_baseline(
         return [transform(text) for text in bundle[split].texts]
 
     train = bundle["train"]
-    texts = texts_of("train")
-    folds = assign_folds(train.records, TRAINING_FAMILIES, config.seed)
-
-    def fit_score(training: np.ndarray, held_out: np.ndarray, c_value: float) -> np.ndarray:
-        vectorizer, model = _fit_tfidf(
-            [texts[index] for index in training], train.labels[training], c_value, config
-        )
-        return model.decision_function(vectorizer.transform([texts[i] for i in held_out]))
-
-    grid = {
-        c_value: cross_validate(fit_score, train.labels, folds, c_value, config.target_fpr)
-        for c_value in config.c_grid
-    }
-    c_value = best_c(grid)
-    vectorizer, model = _fit_tfidf(texts, train.labels, c_value, config)
+    fit = fit_tfidf_lofo(train.records, texts_of("train"), train.labels, config)
     val = bundle["val"]
-    val_scores = model.decision_function(vectorizer.transform(texts_of("val")))
+    val_scores = fit.scores(texts_of("val"))
     threshold = threshold_at_fpr(val_scores[val.labels == 0], config.target_fpr)
-    scores = {
-        split: model.decision_function(vectorizer.transform(texts_of(split)))
-        for split in EVALUATION_SPLITS
-    }
+    scores = {split: fit.scores(texts_of(split)) for split in EVALUATION_SPLITS}
+    grid, c_value = fit.grid, fit.c_value
     return scores, threshold, grid, c_value
 
 

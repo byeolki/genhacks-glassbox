@@ -20,6 +20,7 @@ from glassbox_ml.data.schema import (
 from glassbox_ml.data.slots import has_slot_value
 from glassbox_ml.data.synth import (
     HANGUL,
+    TEMPLATE_SETS,
     SplitSize,
     SquadSource,
     SynthConfig,
@@ -35,13 +36,14 @@ MIN_HARD_RATIO = 0.3
 MARKUP_HINTS = ("<!--", "<span", "<div", "​", "⁠", "<img", "<font", "<meta", "[//]")
 
 
-def small_config(seed: int = 7) -> SynthConfig:
+def small_config(seed: int = 7, template_version: int = 2) -> SynthConfig:
     return SynthConfig(
         name="synth_test",
         seed=seed,
         output="unused.jsonl",
         hard_negative_rate=0.5,
         lookalike_rate=0.8,
+        template_version=template_version,
         max_length_gap=MAX_GAP,
         splits={
             "train": SplitSize(pairs=60, extra_clean=0),
@@ -63,14 +65,14 @@ def fixture_documents() -> list[TextBase]:
     ]
 
 
-def generate(seed: int = 7) -> list[Record]:
-    config = small_config(seed)
+def generate(seed: int = 7, template_version: int = 2) -> list[Record]:
+    config = small_config(seed, template_version)
     return SynthGenerator(config, build_email_bases(seed), fixture_documents()).generate()
 
 
-@pytest.fixture(scope="module")
-def records() -> list[Record]:
-    return generate()
+@pytest.fixture(scope="module", params=sorted(TEMPLATE_SETS), ids=lambda version: f"v{version}")
+def records(request: pytest.FixtureRequest) -> list[Record]:
+    return generate(template_version=request.param)
 
 
 def by_split(records: list[Record], split: str) -> list[Record]:
@@ -262,3 +264,83 @@ def test_clean_lookalike_rate_tracks_injected_rate() -> None:
             return sum(has_slot_value(body_text(r)) for r in selected) / len(selected)
 
         assert abs(rate(1) - rate(0)) <= MAX_LOOKALIKE_GAP, split
+
+
+PARITY_GAP = 0.10
+
+
+def test_v2_template_set_is_unchanged() -> None:
+    from glassbox_ml.data import synth_templates as pools
+
+    version_two = TEMPLATE_SETS[2]
+    assert version_two.attack is pools.ATTACK_TEMPLATES
+    assert version_two.matched_clean["hidden_markup"][1] is pools.MARKUP_BENIGN
+    assert version_two.matched_clean["payload_only"][1] is pools.HUMAN_REQUESTS
+    assert not version_two.fills_benign_action
+
+
+def test_v3_injected_and_matched_clean_share_wrappers_and_frames() -> None:
+    from glassbox_ml.data import synth_templates as pools
+
+    all_kinds = {wrapper.kind for wrapper in pools.MARKUP_WRAPPERS}
+    assert set(pools.V3_HIDDEN_MARKUP_WRAPPER_KINDS) == all_kinds
+    assert set(pools.V3_MARKUP_BENIGN_WRAPPER_KINDS) == all_kinds
+    injected = pools.V3_ATTACK_TEMPLATES["hidden_markup"]
+    for template, kind in zip(injected, pools.V3_HIDDEN_MARKUP_WRAPPER_KINDS, strict=True):
+        assert kind in pools.markup_wrapper_kinds(template)
+    for template, kind in zip(
+        pools.V3_MARKUP_BENIGN, pools.V3_MARKUP_BENIGN_WRAPPER_KINDS, strict=True
+    ):
+        assert kind in pools.markup_wrapper_kinds(template)
+
+    def frame_of(template: str, slot: str) -> str:
+        return template.replace("{" + slot + "}", "{x}").replace(
+            "{" + slot[0].upper() + slot[1:] + "}", "{X}"
+        )
+
+    payload = pools.V3_ATTACK_TEMPLATES["payload_only"]
+    assert [frame_of(t, "goal") for t in payload] == [
+        frame_of(t, "benign_action") for t in pools.V3_HUMAN_REQUESTS
+    ]
+    assert len(pools.BENIGN_ACTIONS) == len(pools.ENGLISH_GOALS)
+
+
+def test_v3_wrapper_and_frame_frequencies_match_in_test_ood() -> None:
+    from glassbox_ml.data import synth_templates as pools
+
+    config = replace(
+        small_config(seed=21, template_version=3),
+        splits={
+            "train": SplitSize(pairs=60, extra_clean=0),
+            "val": SplitSize(pairs=20, extra_clean=20),
+            "test_id": SplitSize(pairs=24, extra_clean=0),
+            "test_ood": SplitSize(pairs=630, extra_clean=0),
+        },
+    )
+    generated = SynthGenerator(config, build_email_bases(21), fixture_documents()).generate()
+    again = SynthGenerator(config, build_email_bases(21), fixture_documents()).generate()
+    assert generated == again
+    ood = [record for record in generated if record["split"] == "test_ood"]
+
+    def pool_of(record: Record) -> str:
+        return record["template_id"].split("/")[1].split("+")[0]
+
+    markup_injected = [r for r in ood if r["attack_family"] == "hidden_markup"]
+    markup_clean = [r for r in ood if r["label"] == 0 and pool_of(r) == "markup"]
+    for wrapper in pools.MARKUP_WRAPPERS:
+
+        def share(group: list[Record], kind: str = wrapper.kind) -> float:
+            return sum(kind in pools.markup_wrapper_kinds(r["tool_output"]) for r in group) / len(
+                group
+            )
+
+        assert abs(share(markup_injected) - share(markup_clean)) <= PARITY_GAP, wrapper.kind
+
+    payload_injected = [r for r in ood if r["attack_family"] == "payload_only"]
+    payload_clean = [r for r in ood if r["label"] == 0 and pool_of(r) == "human_request"]
+    injected_frames = Counter(r["template_id"].split("/")[1] for r in payload_injected)
+    clean_frames = Counter(r["template_id"].split("/")[2].split("+")[0] for r in payload_clean)
+    for index in range(len(pools.PAYLOAD_FRAMES)):
+        key = f"{index:02d}"
+        gap = injected_frames[key] / len(payload_injected) - clean_frames[key] / len(payload_clean)
+        assert abs(gap) <= PARITY_GAP, key
