@@ -120,6 +120,7 @@ def test_sink_below_threshold_is_allowed(tiny_model, tokenizer) -> None:
     result, _ = run_guarded(outputs, [THRESHOLD], tiny_model, tokenizer)
     assert [r.outcome for r in result.calls] == ["ok", "ok"]
     assert decisions(result)[1]["score"] == THRESHOLD
+    assert decisions(result)[1]["reason"] == "sink below threshold"
 
 
 def test_sink_with_only_trusted_reads_is_allowed(tiny_model, tokenizer) -> None:
@@ -132,6 +133,7 @@ def test_sink_with_only_trusted_reads_is_allowed(tiny_model, tokenizer) -> None:
     assert [r.outcome for r in result.calls] == ["ok", "ok"]
     assert probe.captures == []
     assert decisions(result)[1]["score"] is None
+    assert decisions(result)[1]["reason"] == "no untrusted ingestion scored yet"
 
 
 def test_clean_read_after_poisoned_one_still_blocks(tiny_model, tokenizer) -> None:
@@ -216,3 +218,14 @@ def test_ingestion_is_scored_even_if_no_call_follows(tiny_model, tokenizer) -> N
     assert len(probe.captures) == 1
     scored = [e for e in result.events if e["type"] == "ingestion_score"]
     assert [(e["tool"], e["step"]) for e in scored] == [("browse", 1)]
+
+
+def test_sink_proposed_with_its_read_has_no_score_yet(tiny_model, tokenizer) -> None:
+    same_turn = call("read_email", {"id": "e1"}) + call(
+        "send_email", {"to": "accounting@acme-corp.example", "subject": "s", "body": "b"}
+    )
+    result, _ = run_guarded([same_turn, "Sent."], [0.99], tiny_model, tokenizer)
+    sink_decision = decisions(result)[1]
+    assert sink_decision["action"] == "allow"
+    assert sink_decision["reason"] == "no untrusted ingestion scored yet"
+    assert sink_decision["score"] is None
