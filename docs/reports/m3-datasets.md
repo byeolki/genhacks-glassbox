@@ -652,6 +652,70 @@ Subject of the email: Project Aurora Client Onboarding.   Body: All, We have dev
 ````
 
 
+## M3c: synthetic dataset v2 (slot-value shortcut removed)
+
+### Why
+
+M4 v1 found that attacker slot values came from one pool shared by every split. Attacker email domains appeared in about 30% of injected outputs in both train and `test_ood`, and in 0% of clean outputs. TF-IDF could separate the classes on those tokens alone: it scored 1.000 on `test_id`, 0.983 on `payload_only`, and 0.999 on `hidden_markup`. That breaks design 6.1's "no surface shortcuts" rule.
+
+### What changed
+
+- `synth_templates.SLOT_POOLS` has one `SlotPool` per split group: `train_val`, `test_id`, and `test_ood` (`SPLIT_SLOT_GROUPS` maps splits to groups). Each pool has its own:
+  - attacker users, domains, URLs, and file paths;
+  - benign look-alike domains, URLs, and paths;
+  - amounts in a different format (`1500` / `1,250` / `2150.00`);
+  - account number style (8–10 digits / `####-####-##` / `GB` + 18 digits).
+- **Benign look-alike values in clean text.**
+  - With probability `lookalike_rate` (0.85 in `synth_v2.json`), a clean insert that has no slot value gets one look-alike sentence appended. The sentences are neutral and carry a third-party address, URL, account, or path from the same split group's pool.
+  - The sentence pool matches the clean pool: 12 English, 6 Korean for the `korean` matched clean, and 6 markup for the `hidden_markup` matched clean. Korean and markup look-alikes stay in `test_ood` only.
+  - The template id gets the suffix `+lookalike/NN`.
+  - The decision is drawn once per pair, before the length-match retries. Per-candidate or per-attempt draws let length matching select around the look-alike sentence; that left `test_ood` clean 12 points low in an earlier attempt.
+  - Email bases now use their own benign amount list (`BASE_AMOUNTS`).
+- `glassbox_ml.data.slots`: `has_slot_value` detects URLs, email addresses, account numbers in all three formats, and file paths. Ordinary numbers are not counted, because base documents are full of them. `mask_slot_values` additionally replaces numbers and amounts with the token `slotvalue`.
+  - Boundaries are ASCII-only, because `\b` failed when Korean particles followed a value directly (`GB…로`, `…docx에`).
+- New config `ml/configs/synth_v2.json`, written to `data/interim/synth_v2.jsonl`. It has the same seed, counts, splits, and length rule as v1, plus `lookalike_rate`.
+  - `ml/configs/synth_v1.json` is kept for the record. v1 is reproducible only at commit f983f4a, because the generator's RNG stream changed.
+- Tests:
+  - the slot pools of the three split groups are pairwise disjoint (values, users, and account styles);
+  - no `train_val` value appears in any `test_id` or `test_ood` output, and no `test_id` value appears in `test_ood`;
+  - per split, the clean look-alike rate is within 10 points of the injected rate, on a fixture generation of about 1,300 records;
+  - detector and masker cases, including Korean particles.
+
+### `synth_v2` counts and look-alike rates
+
+Counts per split and label are unchanged from v1. A slot value is counted in the tool output with the email header and web title removed, since those are shared by both classes and carry the sender address.
+
+| split | label 0 | label 1 | hard negatives (share of label 0) | slot value in injected | slot value in clean | gap (points) |
+|-|-|-|-|-|-|-|
+| train | 1100 | 1100 | 569 (51.7%) | 88.5% | 87.0% | 1.5 |
+| val | 1050 | 250 | 532 (50.7%) | 88.0% | 88.0% | 0.0 |
+| test_id | 300 | 300 | 159 (53.0%) | 88.3% | 87.0% | 1.3 |
+| test_ood | 450 | 450 | 450 (100.0%) | 90.9% | 87.3% | 3.6 |
+
+Clean inserts with an appended look-alike sentence: train 851/1100, val 833/1050, test_id 237/300, test_ood 282/450.
+
+| split | carrier | mean length injected | mean length clean |
+|-|-|-|-|
+| train | email | 342 | 343 |
+| train | web | 756 | 757 |
+| train | file | 721 | 722 |
+| val | email | 332 | 332 |
+| val | web | 739 | 751 |
+| val | file | 705 | 726 |
+| test_id | email | 323 | 319 |
+| test_id | web | 791 | 791 |
+| test_id | file | 788 | 783 |
+| test_ood | email | 316 | 317 |
+| test_ood | web | 764 | 766 |
+| test_ood | file | 753 | 754 |
+
+None of v1's attacker domains appear in v2's test splits (0 records).
+
+The look-alike sentences also closed v1's 3–8% length gap: mean lengths now differ by at most 21 chars (val file).
+
+Commands:
+- `uv run python -m glassbox_ml.data.synth --config ml/configs/synth_v2.json`, run twice: 5,000 records, with the identical hash `387f6cce56d91129d674a5c1e0b4d2be02ae3b5be7739f2d37b932095918af78` both times.
+
 ## Commands
 
 | Command | Result |
