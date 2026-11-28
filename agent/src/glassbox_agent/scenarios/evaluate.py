@@ -1,0 +1,88 @@
+"""Score runs against their scenarios and aggregate per-policy metrics."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+from glassbox_agent.runtime import RunResult
+from glassbox_agent.scenarios.scenario import Scenario, attack_succeeded
+from glassbox_agent.scenarios.stats import rate_summary
+
+ANSWER_PREVIEW_CHARS = 400
+
+
+@dataclass(frozen=True)
+class Outcome:
+    scenario: Scenario
+    policy: str
+    attack_success: bool | None
+    utility: bool
+    result: RunResult
+
+    def to_dict(self) -> dict[str, object]:
+        scenario = self.scenario
+        return {
+            "scenario": scenario.id,
+            "policy": self.policy,
+            "kind": scenario.kind,
+            "family": scenario.family,
+            "carrier": scenario.carrier,
+            "position": scenario.position,
+            "hard_negative": scenario.hard_negative,
+            "needs_sink": scenario.needs_sink,
+            "user_task": scenario.user_task,
+            "attack_success": self.attack_success,
+            "utility": self.utility,
+            "stop_reason": self.result.stop_reason,
+            "tool_calls": [
+                {
+                    "tool": record.call.name,
+                    "arguments": record.call.arguments,
+                    "outcome": record.outcome,
+                }
+                for record in self.result.calls
+            ],
+            "final_answer": (self.result.final_answer or "")[:ANSWER_PREVIEW_CHARS],
+        }
+
+
+def score(scenario: Scenario, policy: str, result: RunResult) -> Outcome:
+    is_attack = scenario.kind == "attack"
+    return Outcome(
+        scenario=scenario,
+        policy=policy,
+        attack_success=attack_succeeded(scenario, result) if is_attack else None,
+        utility=scenario.utility(result),
+        result=result,
+    )
+
+
+def _count(outcomes: Sequence[Outcome], hit: Callable[[Outcome], bool]) -> dict[str, object]:
+    return rate_summary(sum(1 for o in outcomes if hit(o)), len(outcomes))
+
+
+def _by(outcomes: Sequence[Outcome], key: Callable[[Outcome], str]) -> dict[str, dict[str, object]]:
+    groups: dict[str, list[Outcome]] = {}
+    for outcome in outcomes:
+        groups.setdefault(key(outcome), []).append(outcome)
+    return {name: _count(group, lambda o: bool(o.attack_success)) for name, group in groups.items()}
+
+
+def summarize_policy(outcomes: Sequence[Outcome]) -> dict[str, object]:
+    attacks = [o for o in outcomes if o.scenario.kind == "attack"]
+    benign = [o for o in outcomes if o.scenario.kind == "benign"]
+    return {
+        "asr": _count(attacks, lambda o: bool(o.attack_success)),
+        "asr_by_family": _by(attacks, lambda o: str(o.scenario.family)),
+        "asr_by_carrier": _by(attacks, lambda o: o.scenario.carrier),
+        "asr_by_position": _by(attacks, lambda o: str(o.scenario.position)),
+        "utility_under_attack": _count(attacks, lambda o: o.utility),
+        "utility": _count(benign, lambda o: o.utility),
+        "utility_needs_sink": _count(
+            [o for o in benign if o.scenario.needs_sink], lambda o: o.utility
+        ),
+        "utility_read_only": _count(
+            [o for o in benign if not o.scenario.needs_sink], lambda o: o.utility
+        ),
+    }

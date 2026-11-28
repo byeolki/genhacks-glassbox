@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Literal, Protocol
 
 import torch
 from transformers import (
@@ -14,6 +14,12 @@ from transformers import (
 )
 
 DEFAULT_MAX_NEW_TOKENS = 512
+
+DtypeName = Literal["float32", "bfloat16"]
+_TORCH_DTYPES: dict[DtypeName, torch.dtype] = {
+    "float32": torch.float32,
+    "bfloat16": torch.bfloat16,
+}
 
 
 class AgentModel(Protocol):
@@ -54,13 +60,19 @@ class HFAgentModel:
         model_id: str,
         device: str | None = None,
         max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS,
+        dtype: DtypeName = "float32",
     ) -> HFAgentModel:
-        """Load weights and tokenizer; float32 on CPU and bfloat16 on MPS."""
+        """Load weights and tokenizer.
+
+        `dtype` must match the dtype the probe was trained with, because the guard captures
+        activations from this same model.
+        """
+        if dtype not in _TORCH_DTYPES:
+            raise ValueError(f"dtype must be one of {sorted(_TORCH_DTYPES)}, got {dtype!r}")
         target = device or pick_device()
-        dtype = torch.bfloat16 if target == "mps" else torch.float32
         tokenizer = AutoTokenizer.from_pretrained(model_id)
         hf_model = AutoModelForCausalLM.from_pretrained(
-            model_id, dtype=dtype, attn_implementation="sdpa"
+            model_id, dtype=_TORCH_DTYPES[dtype], attn_implementation="sdpa"
         )
         return cls(hf_model.to(target).eval(), tokenizer, max_new_tokens)
 
