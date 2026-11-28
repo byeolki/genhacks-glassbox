@@ -155,7 +155,7 @@ All side effects happen in a sandboxed fake environment. Nothing sends real emai
   - Embed each one among its scenario's benign emails with the scenario's user query.
 - **Negatives:** all unique clean emails from the release, rendered through the same template. Size about 200 positives and 200 negatives.
 - **Reporting:** TPR and FPR at the frozen synthetic threshold (primary), and AUROC (secondary).
-- **Download only the labelled-unique and small JSON files** (the raw files total several GB).
+- **Download only the labelled-unique files, the small JSON files, and `raw_submissions_phase2.jsonl` (about 263 MB).** The labelled-unique files carry no `team_id`, level, or scenario, so positives are joined to phase-2 raw submissions on subject and body to get them. Phase 1 raw (about 1.7 GB) is not downloaded, so positives come from phase 2 only. (Conductor decision, 2026-11-28, after M3.)
 - Report the phase-2 levels that were defended by TaskTracker as a separate slice ("attacks already adapted against activation probes").
 
 ### 6.2 Metrics
