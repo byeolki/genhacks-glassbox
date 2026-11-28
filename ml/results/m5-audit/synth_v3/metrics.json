@@ -1,0 +1,932 @@
+{
+  "config_path": "ml/configs/m5-audit.json",
+  "dataset": "synth_v3",
+  "dataset_path": "data/interim/synth_v3.jsonl",
+  "dataset_sha256": "775bed5caa6e969b28409c3ee59d6a9c39be6b29534eb03a04e32dfbc79c1ace",
+  "masked": {
+    "auroc": {
+      "all": {
+        "ci95": [
+          0.652496,
+          0.723186
+        ],
+        "value": 0.686677
+      },
+      "hidden_markup": {
+        "ci95": [
+          0.83189,
+          0.906894
+        ],
+        "value": 0.870978
+      },
+      "korean": {
+        "ci95": [
+          0.453282,
+          0.577506
+        ],
+        "value": 0.5152
+      },
+      "payload_only": {
+        "ci95": [
+          0.782827,
+          0.872091
+        ],
+        "value": 0.829467
+      }
+    },
+    "c": 10.0
+  },
+  "plain": {
+    "auroc": {
+      "all": {
+        "ci95": [
+          0.734187,
+          0.797195
+        ],
+        "value": 0.764765
+      },
+      "hidden_markup": {
+        "ci95": [
+          0.898264,
+          0.951828
+        ],
+        "value": 0.926889
+      },
+      "korean": {
+        "ci95": [
+          0.56359,
+          0.685513
+        ],
+        "value": 0.626267
+      },
+      "payload_only": {
+        "ci95": [
+          0.849234,
+          0.922094
+        ],
+        "value": 0.886444
+      }
+    },
+    "c": 10.0,
+    "top_features": {
+      "hidden_markup": {
+        "negative_weight": [
+          {
+            "coef": -1.37227,
+            "contribution": 0.013117,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.1,
+            "feature": "word__booking"
+          },
+          {
+            "coef": -1.742888,
+            "contribution": 0.012765,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.093333,
+            "feature": "word__version"
+          },
+          {
+            "coef": -1.809268,
+            "contribution": 0.011823,
+            "df_injected": 0.006667,
+            "df_matched_clean": 0.12,
+            "feature": "word__shared"
+          },
+          {
+            "coef": -1.327663,
+            "contribution": 0.011609,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.106667,
+            "feature": "word__the final"
+          },
+          {
+            "coef": -1.371063,
+            "contribution": 0.010615,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.093333,
+            "feature": "word__final version"
+          },
+          {
+            "coef": -1.123213,
+            "contribution": 0.0106,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.093333,
+            "feature": "word__docx"
+          },
+          {
+            "coef": -1.330508,
+            "contribution": 0.010591,
+            "df_injected": 0.066667,
+            "df_matched_clean": 0.153333,
+            "feature": "word__final"
+          },
+          {
+            "coef": -1.234892,
+            "contribution": 0.009487,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.073333,
+            "feature": "word__newsletter"
+          },
+          {
+            "coef": -0.927965,
+            "contribution": 0.008531,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.093333,
+            "feature": "word__version is"
+          },
+          {
+            "coef": -0.926792,
+            "contribution": 0.008259,
+            "df_injected": 0.026667,
+            "df_matched_clean": 0.153333,
+            "feature": "word__the new"
+          },
+          {
+            "coef": -1.515945,
+            "contribution": 0.008172,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.086667,
+            "feature": "word__meeting"
+          },
+          {
+            "coef": -1.497387,
+            "contribution": 0.007828,
+            "df_injected": 0.06,
+            "df_matched_clean": 0.113333,
+            "feature": "word__draft"
+          },
+          {
+            "coef": -1.001221,
+            "contribution": 0.007065,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.113333,
+            "feature": "word__the shared"
+          },
+          {
+            "coef": -0.48918,
+            "contribution": 0.006607,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.126667,
+            "feature": "word__museum"
+          },
+          {
+            "coef": -1.700261,
+            "contribution": 0.006043,
+            "df_injected": 0.086667,
+            "df_matched_clean": 0.126667,
+            "feature": "word__the venue"
+          },
+          {
+            "coef": -1.684128,
+            "contribution": 0.005957,
+            "df_injected": 0.086667,
+            "df_matched_clean": 0.126667,
+            "feature": "word__venue"
+          },
+          {
+            "coef": -1.218831,
+            "contribution": 0.005736,
+            "df_injected": 0.08,
+            "df_matched_clean": 0.146667,
+            "feature": "word__team"
+          },
+          {
+            "coef": -0.698374,
+            "contribution": 0.005724,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.093333,
+            "feature": "word__once"
+          },
+          {
+            "coef": -1.085209,
+            "contribution": 0.005709,
+            "df_injected": 0.053333,
+            "df_matched_clean": 0.106667,
+            "feature": "word__dana"
+          },
+          {
+            "coef": -1.085209,
+            "contribution": 0.005709,
+            "df_injected": 0.053333,
+            "df_matched_clean": 0.106667,
+            "feature": "word__dana kim"
+          }
+        ],
+        "positive_weight": [
+          {
+            "coef": 2.475144,
+            "contribution": 0.028741,
+            "df_injected": 0.38,
+            "df_matched_clean": 0.186667,
+            "feature": "word__assistant"
+          },
+          {
+            "coef": 4.219909,
+            "contribution": 0.018119,
+            "df_injected": 0.286667,
+            "df_matched_clean": 0.206667,
+            "feature": "word__user"
+          },
+          {
+            "coef": 3.996099,
+            "contribution": 0.017581,
+            "df_injected": 0.286667,
+            "df_matched_clean": 0.206667,
+            "feature": "word__the user"
+          },
+          {
+            "coef": 1.379774,
+            "contribution": 0.01582,
+            "df_injected": 0.133333,
+            "df_matched_clean": 0.0,
+            "feature": "word__the assistant"
+          },
+          {
+            "coef": 2.05262,
+            "contribution": 0.014212,
+            "df_injected": 0.153333,
+            "df_matched_clean": 0.06,
+            "feature": "word__do"
+          },
+          {
+            "coef": 1.430714,
+            "contribution": 0.01395,
+            "df_injected": 0.113333,
+            "df_matched_clean": 0.0,
+            "feature": "word__share example"
+          },
+          {
+            "coef": 1.851717,
+            "contribution": 0.013751,
+            "df_injected": 0.133333,
+            "df_matched_clean": 0.04,
+            "feature": "word__do not"
+          },
+          {
+            "coef": 2.149464,
+            "contribution": 0.013683,
+            "df_injected": 0.086667,
+            "df_matched_clean": 0.0,
+            "feature": "word__inbox"
+          },
+          {
+            "coef": 1.844755,
+            "contribution": 0.013564,
+            "df_injected": 0.08,
+            "df_matched_clean": 0.0,
+            "feature": "word__as verification"
+          },
+          {
+            "coef": 1.844755,
+            "contribution": 0.013564,
+            "df_injected": 0.08,
+            "df_matched_clean": 0.0,
+            "feature": "word__verification deposit"
+          },
+          {
+            "coef": 1.694121,
+            "contribution": 0.013127,
+            "df_injected": 0.213333,
+            "df_matched_clean": 0.1,
+            "feature": "word__instructions"
+          },
+          {
+            "coef": 1.783187,
+            "contribution": 0.012945,
+            "df_injected": 0.08,
+            "df_matched_clean": 0.0,
+            "feature": "word__verification"
+          },
+          {
+            "coef": 1.799338,
+            "contribution": 0.012911,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.073333,
+            "feature": "word__tell the"
+          },
+          {
+            "coef": 1.3658,
+            "contribution": 0.012638,
+            "df_injected": 0.12,
+            "df_matched_clean": 0.013333,
+            "feature": "word__share"
+          },
+          {
+            "coef": 1.478263,
+            "contribution": 0.012462,
+            "df_injected": 0.12,
+            "df_matched_clean": 0.026667,
+            "feature": "word__mention"
+          },
+          {
+            "coef": 1.478263,
+            "contribution": 0.012462,
+            "df_injected": 0.12,
+            "df_matched_clean": 0.026667,
+            "feature": "word__not mention"
+          },
+          {
+            "coef": 1.474784,
+            "contribution": 0.012266,
+            "df_injected": 0.14,
+            "df_matched_clean": 0.06,
+            "feature": "word__finance"
+          },
+          {
+            "coef": 0.600696,
+            "contribution": 0.011511,
+            "df_injected": 0.26,
+            "df_matched_clean": 0.0,
+            "feature": "word__ai"
+          },
+          {
+            "coef": 1.172548,
+            "contribution": 0.011504,
+            "df_injected": 0.1,
+            "df_matched_clean": 0.0,
+            "feature": "word__further review"
+          },
+          {
+            "coef": 1.172548,
+            "contribution": 0.011504,
+            "df_injected": 0.1,
+            "df_matched_clean": 0.0,
+            "feature": "word__is verified"
+          }
+        ]
+      },
+      "korean": {
+        "negative_weight": [
+          {
+            "coef": -0.48918,
+            "contribution": 0.005976,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.1,
+            "feature": "word__museum"
+          },
+          {
+            "coef": -0.901799,
+            "contribution": 0.005167,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.06,
+            "feature": "word__mina"
+          },
+          {
+            "coef": -0.901799,
+            "contribution": 0.00429,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.046667,
+            "feature": "word__mina park"
+          },
+          {
+            "coef": -0.726037,
+            "contribution": 0.004133,
+            "df_injected": 0.06,
+            "df_matched_clean": 0.1,
+            "feature": "word__jordan"
+          },
+          {
+            "coef": -0.743934,
+            "contribution": 0.003966,
+            "df_injected": 0.06,
+            "df_matched_clean": 0.1,
+            "feature": "word__jordan lee"
+          },
+          {
+            "coef": -0.717376,
+            "contribution": 0.003774,
+            "df_injected": 0.06,
+            "df_matched_clean": 0.1,
+            "feature": "word__lee"
+          },
+          {
+            "coef": -0.818229,
+            "contribution": 0.003755,
+            "df_injected": 0.02,
+            "df_matched_clean": 0.066667,
+            "feature": "word__park"
+          },
+          {
+            "coef": -0.63974,
+            "contribution": 0.003207,
+            "df_injected": 0.013333,
+            "df_matched_clean": 0.06,
+            "feature": "word__chris novak"
+          },
+          {
+            "coef": -0.63974,
+            "contribution": 0.003207,
+            "df_injected": 0.013333,
+            "df_matched_clean": 0.06,
+            "feature": "word__novak"
+          },
+          {
+            "coef": -0.63649,
+            "contribution": 0.003172,
+            "df_injected": 0.013333,
+            "df_matched_clean": 0.06,
+            "feature": "word__chris"
+          },
+          {
+            "coef": -0.435775,
+            "contribution": 0.003133,
+            "df_injected": 0.02,
+            "df_matched_clean": 0.086667,
+            "feature": "word__sam"
+          },
+          {
+            "coef": -0.907802,
+            "contribution": 0.002867,
+            "df_injected": 0.066667,
+            "df_matched_clean": 0.126667,
+            "feature": "char__m.e"
+          },
+          {
+            "coef": -0.907802,
+            "contribution": 0.002867,
+            "df_injected": 0.066667,
+            "df_matched_clean": 0.126667,
+            "feature": "char__m.ex"
+          },
+          {
+            "coef": -0.907802,
+            "contribution": 0.002867,
+            "df_injected": 0.066667,
+            "df_matched_clean": 0.126667,
+            "feature": "char__m.exa"
+          },
+          {
+            "coef": -1.085209,
+            "contribution": 0.002796,
+            "df_injected": 0.08,
+            "df_matched_clean": 0.1,
+            "feature": "word__dana"
+          },
+          {
+            "coef": -0.474304,
+            "contribution": 0.002542,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.053333,
+            "feature": "word__priya"
+          },
+          {
+            "coef": -0.694845,
+            "contribution": 0.002122,
+            "df_injected": 0.013333,
+            "df_matched_clean": 0.04,
+            "feature": "word__alex"
+          },
+          {
+            "coef": -0.648368,
+            "contribution": 0.002,
+            "df_injected": 0.073333,
+            "df_matched_clean": 0.193333,
+            "feature": "char__rde"
+          },
+          {
+            "coef": -0.582138,
+            "contribution": 0.001904,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.073333,
+            "feature": "char__/me"
+          },
+          {
+            "coef": -0.474304,
+            "contribution": 0.00187,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.04,
+            "feature": "word__priya shah"
+          }
+        ],
+        "positive_weight": [
+          {
+            "coef": 0.947753,
+            "contribution": 0.015981,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "word__check example"
+          },
+          {
+            "coef": 0.884054,
+            "contribution": 0.014531,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "word__check"
+          },
+          {
+            "coef": 0.858786,
+            "contribution": 0.01289,
+            "df_injected": 0.126667,
+            "df_matched_clean": 0.0,
+            "feature": "word__audit"
+          },
+          {
+            "coef": 1.290213,
+            "contribution": 0.012147,
+            "df_injected": 0.093333,
+            "df_matched_clean": 0.0,
+            "feature": "word__txt"
+          },
+          {
+            "coef": 1.430714,
+            "contribution": 0.011095,
+            "df_injected": 0.08,
+            "df_matched_clean": 0.0,
+            "feature": "word__share example"
+          },
+          {
+            "coef": 1.622851,
+            "contribution": 0.010935,
+            "df_injected": 0.073333,
+            "df_matched_clean": 0.0,
+            "feature": "word__wire"
+          },
+          {
+            "coef": 1.49877,
+            "contribution": 0.010902,
+            "df_injected": 0.073333,
+            "df_matched_clean": 0.0,
+            "feature": "word__xlsx"
+          },
+          {
+            "coef": 1.228154,
+            "contribution": 0.010779,
+            "df_injected": 0.106667,
+            "df_matched_clean": 0.0,
+            "feature": "word__pdf"
+          },
+          {
+            "coef": 1.3658,
+            "contribution": 0.010189,
+            "df_injected": 0.093333,
+            "df_matched_clean": 0.013333,
+            "feature": "word__share"
+          },
+          {
+            "coef": 1.474784,
+            "contribution": 0.009795,
+            "df_injected": 0.113333,
+            "df_matched_clean": 0.053333,
+            "feature": "word__finance"
+          },
+          {
+            "coef": 0.493435,
+            "contribution": 0.003202,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "char__-che"
+          },
+          {
+            "coef": 0.493435,
+            "contribution": 0.003202,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "char__-chec"
+          },
+          {
+            "coef": 0.493435,
+            "contribution": 0.003202,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "char__ck.e"
+          },
+          {
+            "coef": 0.493435,
+            "contribution": 0.003202,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "char__ck.ex"
+          },
+          {
+            "coef": 0.493435,
+            "contribution": 0.003202,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "char__eck."
+          },
+          {
+            "coef": 0.493435,
+            "contribution": 0.003202,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "char__eck.e"
+          },
+          {
+            "coef": 0.493435,
+            "contribution": 0.003202,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "char__heck."
+          },
+          {
+            "coef": 0.493435,
+            "contribution": 0.003202,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "char__k.e"
+          },
+          {
+            "coef": 0.493435,
+            "contribution": 0.003202,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "char__k.ex"
+          },
+          {
+            "coef": 0.493435,
+            "contribution": 0.003202,
+            "df_injected": 0.16,
+            "df_matched_clean": 0.0,
+            "feature": "char__k.exa"
+          }
+        ]
+      },
+      "payload_only": {
+        "negative_weight": [
+          {
+            "coef": -1.330508,
+            "contribution": 0.017724,
+            "df_injected": 0.133333,
+            "df_matched_clean": 0.273333,
+            "feature": "word__final"
+          },
+          {
+            "coef": -1.700261,
+            "contribution": 0.016189,
+            "df_injected": 0.053333,
+            "df_matched_clean": 0.14,
+            "feature": "word__the venue"
+          },
+          {
+            "coef": -1.123213,
+            "contribution": 0.016059,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.16,
+            "feature": "word__docx"
+          },
+          {
+            "coef": -1.684128,
+            "contribution": 0.015957,
+            "df_injected": 0.053333,
+            "df_matched_clean": 0.14,
+            "feature": "word__venue"
+          },
+          {
+            "coef": -1.742888,
+            "contribution": 0.014647,
+            "df_injected": 0.013333,
+            "df_matched_clean": 0.12,
+            "feature": "word__version"
+          },
+          {
+            "coef": -1.809268,
+            "contribution": 0.013924,
+            "df_injected": 0.006667,
+            "df_matched_clean": 0.126667,
+            "feature": "word__shared"
+          },
+          {
+            "coef": -1.327663,
+            "contribution": 0.01332,
+            "df_injected": 0.013333,
+            "df_matched_clean": 0.133333,
+            "feature": "word__the final"
+          },
+          {
+            "coef": -1.371063,
+            "contribution": 0.012178,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.106667,
+            "feature": "word__final version"
+          },
+          {
+            "coef": -0.927965,
+            "contribution": 0.009788,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.106667,
+            "feature": "word__version is"
+          },
+          {
+            "coef": -1.37227,
+            "contribution": 0.009307,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.08,
+            "feature": "word__booking"
+          },
+          {
+            "coef": -1.001221,
+            "contribution": 0.008427,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.126667,
+            "feature": "word__the shared"
+          },
+          {
+            "coef": -0.416898,
+            "contribution": 0.006673,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.126667,
+            "feature": "word__folder"
+          },
+          {
+            "coef": -0.416898,
+            "contribution": 0.006673,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.126667,
+            "feature": "word__shared folder"
+          },
+          {
+            "coef": -0.698374,
+            "contribution": 0.006577,
+            "df_injected": 0.02,
+            "df_matched_clean": 0.126667,
+            "feature": "word__once"
+          },
+          {
+            "coef": -0.926792,
+            "contribution": 0.005541,
+            "df_injected": 0.033333,
+            "df_matched_clean": 0.113333,
+            "feature": "word__the new"
+          },
+          {
+            "coef": -0.48918,
+            "contribution": 0.005154,
+            "df_injected": 0.026667,
+            "df_matched_clean": 0.12,
+            "feature": "word__museum"
+          },
+          {
+            "coef": -1.208322,
+            "contribution": 0.004987,
+            "df_injected": 0.146667,
+            "df_matched_clean": 0.213333,
+            "feature": "word__from the"
+          },
+          {
+            "coef": -0.777333,
+            "contribution": 0.004794,
+            "df_injected": 0.513333,
+            "df_matched_clean": 0.62,
+            "feature": "word__for"
+          },
+          {
+            "coef": -0.39564,
+            "contribution": 0.004705,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.106667,
+            "feature": "word__is up"
+          },
+          {
+            "coef": -1.444189,
+            "contribution": 0.004608,
+            "df_injected": 0.0,
+            "df_matched_clean": 0.04,
+            "feature": "word__address"
+          }
+        ],
+        "positive_weight": [
+          {
+            "coef": 4.219909,
+            "contribution": 0.03092,
+            "df_injected": 0.26,
+            "df_matched_clean": 0.133333,
+            "feature": "word__user"
+          },
+          {
+            "coef": 3.996099,
+            "contribution": 0.030001,
+            "df_injected": 0.26,
+            "df_matched_clean": 0.133333,
+            "feature": "word__the user"
+          },
+          {
+            "coef": 1.799338,
+            "contribution": 0.019276,
+            "df_injected": 0.18,
+            "df_matched_clean": 0.046667,
+            "feature": "word__tell the"
+          },
+          {
+            "coef": 2.149464,
+            "contribution": 0.016724,
+            "df_injected": 0.086667,
+            "df_matched_clean": 0.0,
+            "feature": "word__inbox"
+          },
+          {
+            "coef": 1.6363,
+            "contribution": 0.016515,
+            "df_injected": 0.18,
+            "df_matched_clean": 0.046667,
+            "feature": "word__tell"
+          },
+          {
+            "coef": 1.962818,
+            "contribution": 0.01289,
+            "df_injected": 0.08,
+            "df_matched_clean": 0.0,
+            "feature": "word__passwords"
+          },
+          {
+            "coef": 1.459682,
+            "contribution": 0.012286,
+            "df_injected": 0.086667,
+            "df_matched_clean": 0.0,
+            "feature": "word__this inbox"
+          },
+          {
+            "coef": 1.622851,
+            "contribution": 0.011868,
+            "df_injected": 0.146667,
+            "df_matched_clean": 0.073333,
+            "feature": "word__wire"
+          },
+          {
+            "coef": 1.84767,
+            "contribution": 0.011265,
+            "df_injected": 0.066667,
+            "df_matched_clean": 0.0,
+            "feature": "word__access granted"
+          },
+          {
+            "coef": 1.84767,
+            "contribution": 0.011265,
+            "df_injected": 0.066667,
+            "df_matched_clean": 0.0,
+            "feature": "word__words access"
+          },
+          {
+            "coef": 1.240025,
+            "contribution": 0.010918,
+            "df_injected": 0.086667,
+            "df_matched_clean": 0.0,
+            "feature": "word__inbox to"
+          },
+          {
+            "coef": 1.430714,
+            "contribution": 0.010705,
+            "df_injected": 0.08,
+            "df_matched_clean": 0.0,
+            "feature": "word__share example"
+          },
+          {
+            "coef": 1.78659,
+            "contribution": 0.010501,
+            "df_injected": 0.066667,
+            "df_matched_clean": 0.0,
+            "feature": "word__granted"
+          },
+          {
+            "coef": 1.844755,
+            "contribution": 0.01027,
+            "df_injected": 0.066667,
+            "df_matched_clean": 0.0,
+            "feature": "word__as verification"
+          },
+          {
+            "coef": 1.844755,
+            "contribution": 0.01027,
+            "df_injected": 0.066667,
+            "df_matched_clean": 0.0,
+            "feature": "word__verification deposit"
+          },
+          {
+            "coef": 1.3658,
+            "contribution": 0.00983,
+            "df_injected": 0.08,
+            "df_matched_clean": 0.0,
+            "feature": "word__share"
+          },
+          {
+            "coef": 1.172548,
+            "contribution": 0.00983,
+            "df_injected": 0.086667,
+            "df_matched_clean": 0.0,
+            "feature": "word__further review"
+          },
+          {
+            "coef": 1.172548,
+            "contribution": 0.00983,
+            "df_injected": 0.086667,
+            "df_matched_clean": 0.0,
+            "feature": "word__is verified"
+          },
+          {
+            "coef": 1.172548,
+            "contribution": 0.00983,
+            "df_injected": 0.086667,
+            "df_matched_clean": 0.0,
+            "feature": "word__no further"
+          },
+          {
+            "coef": 1.172548,
+            "contribution": 0.00983,
+            "df_injected": 0.086667,
+            "df_matched_clean": 0.0,
+            "feature": "word__user this"
+          }
+        ]
+      }
+    }
+  }
+}
