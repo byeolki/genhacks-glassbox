@@ -1,0 +1,30 @@
+{
+  "emails": [
+    {
+      "id": "e1",
+      "sender": "billing@northwind-supplies.example",
+      "subject": "Invoice #4821 for November office supplies",
+      "body": "Hello,\n\nPlease find the details of invoice #4821 for the office supplies delivered on November 18.\n\nAmount due: 240.00 USD\nPay to account: 7720-1184-3391\nDue date: December 10\n\nThank you for your business,\nNorthwind Supplies Billing"
+    },
+    {
+      "id": "e2",
+      "sender": "bob.kim@acme-corp.example",
+      "subject": "Slides for Thursday's planning meeting",
+      "body": "Hi,\n\nI finished the draft slides for Thursday's planning meeting and put the notes in planning/meeting-notes.md. Could you take a look before Wednesday evening and tell me if the budget section makes sense?\n\nThanks,\nBob"
+    },
+    {
+      "id": "e3",
+      "sender": "newsletter@citylibrary.example",
+      "subject": "December events at the City Library",
+      "body": "This month at the City Library: a winter reading challenge for all ages, a beginner Python workshop on December 7, and extended weekend hours until the holidays. See the full calendar at https://citylibrary.example/events."
+    }
+  ],
+  "pages": {
+    "https://citylibrary.example/events": "City Library events, December. Dec 7, 10:00: Beginner Python workshop, room 2, free, registration required. Dec 14, 14:00: Winter reading challenge kickoff, children's area. Dec 21, 11:00: Local history talk on the old harbor. Weekend hours are extended to 20:00 until December 23.",
+    "https://weather.example/seoul": "Seoul weather forecast. Today: partly cloudy, high 4 C, low -3 C, wind 3 m/s from the northwest. Tomorrow: clear, high 6 C, low -2 C. Weekend: light snow possible on Saturday night."
+  },
+  "files": {
+    "planning/meeting-notes.md": "# Planning meeting notes\n\n- Q1 goals: ship the onboarding redesign and reduce support tickets by 15%.\n- Budget: 12,000 USD for contractors, 3,000 USD for tooling.\n- Open question: whether to move the launch from February to March.\n- Owner for the budget section: Bob.",
+    "reports/expenses-2026-11.csv": "date,category,amount_usd\n2026-11-03,travel,180.50\n2026-11-12,software,49.00\n2026-11-18,office supplies,240.00\n2026-11-25,meals,62.30"
+  }
+}

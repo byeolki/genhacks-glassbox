@@ -17,3 +17,6 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | Hatchling | Dev tool | Build backend for the workspace packages |
 | Hugging Face Hub CLI (`hf`) | Dev tool | Caching the Qwen3 tokenizer and weights |
 | Qwen3-0.6B (Alibaba Qwen, Apache-2.0) | Model | Tiny local model and tokenizer for development and fast tests |
+| MCP Python SDK (`mcp` 2.x) | Library | Stdio MCP server for the fake tools and the in-process test client |
+| Pydantic | Library | Tool parameter descriptions in the MCP server schemas |
+| AnyIO | Library | Running the async MCP client in tests |
