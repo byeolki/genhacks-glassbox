@@ -67,6 +67,7 @@ def synthetic_records() -> list[Record]:
         seed=SEED,
         output="unused",
         hard_negative_rate=0.5,
+        lookalike_rate=0.8,
         max_length_gap=0.15,
         splits={
             "train": SplitSize(pairs=80, extra_clean=0),
@@ -173,7 +174,7 @@ def test_evaluation_is_reproducible(
     second = json.dumps(evaluate_experiment(bundle, training, config), sort_keys=True)
     assert first == second
     body = json.loads(first)
-    assert set(body["headline"]) == {"probe", "layer0", "tfidf", "length"}
+    assert set(body["headline"]) == {"probe", "layer0", "tfidf", "length", "tfidf_masked"}
     assert set(body["headline"]["probe"]["external"]) == {"all", "tasktracker_defended"}
     assert "korean" in body["headline"]["probe"]["test_ood"]
     assert body["sanity"]["c_sweep"]["layer"] == training.chosen_layer

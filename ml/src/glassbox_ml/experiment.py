@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -18,6 +18,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import FeatureUnion
 
 from glassbox_ml.data.schema import HELD_OUT_FAMILIES, TRAINING_FAMILIES, Record
+from glassbox_ml.data.slots import mask_slot_values
 from glassbox_ml.data.synth import MATCHED_CLEAN_POOLS
 from glassbox_ml.metrics import (
     auroc,
@@ -40,7 +41,7 @@ from glassbox_ml.selection import (
 TRAINING_SPLITS: tuple[str, ...] = ("train", "val")
 EVALUATION_SPLITS: tuple[str, ...] = ("test_id", "test_ood", "external")
 FLOAT_DIGITS = 6
-COMPARED_BASELINES: tuple[str, ...] = ("tfidf", "layer0", "length")
+COMPARED_BASELINES: tuple[str, ...] = ("tfidf", "layer0", "length", "tfidf_masked")
 
 
 @dataclass(frozen=True)
@@ -293,12 +294,23 @@ def _fit_tfidf(
     return vectorizer, model.fit(matrix, labels)
 
 
+def _identity(text: str) -> str:
+    return text
+
+
 def tfidf_baseline(
-    bundle: Bundle, config: ExperimentConfig
+    bundle: Bundle, config: ExperimentConfig, transform: Callable[[str], str] = _identity
 ) -> tuple[dict[str, np.ndarray], float, dict[float, CvResult], float]:
-    """TF-IDF + LR with C chosen by the same LOFO folds; returns scores, threshold, grid, C."""
+    """TF-IDF + LR with C chosen by the same LOFO folds; returns scores, threshold, grid, C.
+
+    `transform` is applied to every text first (for example slot-value masking).
+    """
+
+    def texts_of(split: str) -> list[str]:
+        return [transform(text) for text in bundle[split].texts]
+
     train = bundle["train"]
-    texts = train.texts
+    texts = texts_of("train")
     folds = assign_folds(train.records, TRAINING_FAMILIES, config.seed)
 
     def fit_score(training: np.ndarray, held_out: np.ndarray, c_value: float) -> np.ndarray:
@@ -314,10 +326,10 @@ def tfidf_baseline(
     c_value = best_c(grid)
     vectorizer, model = _fit_tfidf(texts, train.labels, c_value, config)
     val = bundle["val"]
-    val_scores = model.decision_function(vectorizer.transform(val.texts))
+    val_scores = model.decision_function(vectorizer.transform(texts_of("val")))
     threshold = threshold_at_fpr(val_scores[val.labels == 0], config.target_fpr)
     scores = {
-        split: model.decision_function(vectorizer.transform(bundle[split].texts))
+        split: model.decision_function(vectorizer.transform(texts_of(split)))
         for split in EVALUATION_SPLITS
     }
     return scores, threshold, grid, c_value
@@ -363,6 +375,10 @@ def evaluate_experiment(
 
     tfidf_scores, tfidf_threshold, tfidf_grid, tfidf_c = tfidf_baseline(bundle, config)
     model_scores["tfidf"] = (tfidf_scores, tfidf_threshold)
+    masked_scores, masked_threshold, masked_grid, masked_c = tfidf_baseline(
+        bundle, config, mask_slot_values
+    )
+    model_scores["tfidf_masked"] = (masked_scores, masked_threshold)
 
     val_clean = _val_clean(bundle)
     length = _freeze_linear(
@@ -415,6 +431,12 @@ def evaluate_experiment(
                 "c": tfidf_c,
                 "threshold_logit": tfidf_threshold,
                 "lofo": {str(c): result.to_dict() for c, result in tfidf_grid.items()},
+            },
+            "tfidf_masked": {
+                "c": masked_c,
+                "threshold_logit": masked_threshold,
+                "masking": "URLs, email addresses, account numbers, file paths, and numbers",
+                "lofo": {str(c): result.to_dict() for c, result in masked_grid.items()},
             },
             "length": {"c": config.length_c, "threshold_logit": length.threshold_logit},
             "layer0": {"c": layer0.c_value, "threshold_logit": layer0.threshold_logit},
