@@ -17,3 +17,4 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | Hatchling | Dev tool | Build backend for the workspace packages |
 | Hugging Face Hub CLI (`hf`) | Dev tool | Caching the Qwen3 tokenizer and weights |
 | Qwen3-0.6B (Alibaba Qwen, Apache-2.0) | Model | Tiny local model and tokenizer for development and fast tests |
+| SQuAD v1.1 (`rajpurkar/squad`, CC BY-SA 4.0) | Dataset | Real paragraphs as bases for synthetic web and file examples |

@@ -1,0 +1,20 @@
+{
+  "name": "synth_v1",
+  "seed": 20261128,
+  "output": "data/interim/synth_v1.jsonl",
+  "hard_negative_rate": 0.5,
+  "max_length_gap": 0.15,
+  "splits": {
+    "train": {"pairs": 1100, "extra_clean": 0},
+    "val": {"pairs": 250, "extra_clean": 800},
+    "test_id": {"pairs": 300, "extra_clean": 0},
+    "test_ood": {"pairs": 450, "extra_clean": 0}
+  },
+  "squad": {
+    "dataset": "rajpurkar/squad",
+    "split": "train",
+    "cache_dir": "data/raw/hf-datasets",
+    "min_chars": 300,
+    "max_chars": 900
+  }
+}
