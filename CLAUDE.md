@@ -24,6 +24,7 @@ Paseo project GenHacks Glassbox has four workspaces, each with one standing sess
 - Shared interfaces between `ml/` and `agent/` (activation hook API, probe file format) are defined in the plan first; the conductor sequences tasks so one side does not block on the other.
 - Repo-wide files (README, CLAUDE.md, .gitignore, `docs/context/`) change on `main` through the conductor.
 - Extra short-lived workers for parallel tasks get their own worktree on `agent/<slug>` and are archived when merged.
+- Workers (standing and extra) run with `--thinking medium`; the conductor runs with `high`.
 
 ## Conductor workflow (Paseo CLI)
 
