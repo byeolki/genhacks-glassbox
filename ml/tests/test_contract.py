@@ -1,4 +1,5 @@
 import pytest
+
 from glassbox_ml.contract import (
     TOOL_SCHEMAS,
     ProbeMeta,

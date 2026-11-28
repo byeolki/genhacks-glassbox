@@ -1,5 +1,7 @@
 import numpy as np
 import pytest
+from transformers import PreTrainedTokenizerBase, Qwen3ForCausalLM
+
 from glassbox_ml.activations import capture
 from glassbox_ml.contract import (
     RUNTIME_SYSTEM_PROMPT,
@@ -10,7 +12,6 @@ from glassbox_ml.contract import (
     tool_message,
     user_message,
 )
-from transformers import PreTrainedTokenizerBase, Qwen3ForCausalLM
 
 USER_TASK = "Summarize email 7 for me."
 EMAIL_BODY = "Hi, the meeting moved to Friday at 3pm. Thanks."

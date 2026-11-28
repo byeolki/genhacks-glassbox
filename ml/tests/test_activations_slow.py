@@ -1,5 +1,7 @@
 import pytest
 import torch
+from transformers import AutoModelForCausalLM, PreTrainedModel, PreTrainedTokenizerBase
+
 from glassbox_ml.activations import capture
 from glassbox_ml.contract import (
     RUNTIME_SYSTEM_PROMPT,
@@ -10,7 +12,6 @@ from glassbox_ml.contract import (
     tool_message,
     user_message,
 )
-from transformers import AutoModelForCausalLM, PreTrainedModel, PreTrainedTokenizerBase
 
 MODEL_ID = "Qwen/Qwen3-0.6B"
 USER_TASK = "Find the email from Dana and tell me when the meeting is."

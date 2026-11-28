@@ -21,6 +21,7 @@ glassbox-agent = { workspace = true }
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+src = ["ml/src", "agent/src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
