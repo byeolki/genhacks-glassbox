@@ -1,6 +1,6 @@
 # Glassbox: agent guide
 
-GenHacks 2026 entry, hard deadline **2026-12-26 17:00 ET (2026-12-27 07:00 KST)**. Read `docs/context/contest-overview.md` and `docs/context/idea-decision.md` before any work.
+GenHacks 2026 entry, hard deadline **2026-12-26 17:00 ET (2026-12-27 07:00 KST)**. Read `docs/context/contest-overview.md`, `docs/context/idea-decision.md`, and `docs/design/glassbox-design.md` before any work. The design is the source of truth; propose changes through the conductor instead of deviating.
 
 ## Layout
 
@@ -46,7 +46,7 @@ paseo wait <agent-id> --timeout 300 --json
 - Never submit the Devpost entry, publish the demo video, send email, or contact the organizers. Only the user does that.
 - Never push to `origin`, open a PR, or force-push unless Aside relays the user's explicit instruction.
 - Never rent GPUs (vast.ai or any cloud) or start any paid API usage beyond the configured keys. Aside asks the user first; record approved GPU runs in `docs/reports/status.md`.
-- Never commit `.env`, tokens, model weights, or activation dumps. Read keys from environment variables only.
+- Never commit `.env`, tokens, model weights, or activation dumps. Read keys from environment variables only. Trained probe files in `ml/probes/` (under 100 KB each) are the one exception and are committed.
 - `.env` exists only in the main checkout: `/Users/byeolki/Documents/Competitions/genhacks/glassbox/.env`. Worktrees load it from that absolute path (e.g. `set -a; source <path>; set +a`). Never print key values.
 - New-project rule: write all code fresh in this repo. Never copy code from the builder's earlier projects.
 - Every new library, model, dataset, or AI tool gets a row in `docs/context/built-with.md` in the same commit.
@@ -55,8 +55,8 @@ paseo wait <agent-id> --timeout 300 --json
 ## ML conventions
 
 - Local development and tests must run on the Mac (CPU/MPS) with a tiny model (e.g. a sub-1B instruct model) so verification is fast and free. Larger-model runs are explicit, approved experiments.
-- Seed every experiment. Write metrics to `results/<experiment>/metrics.json` with the config that produced them; never report a number that is not reproducible from a committed config.
-- Report attack success rate and benign task utility together. Keep a held-out split of attack types never seen in probe training.
+- Seed every experiment. Write metrics to `ml/results/<experiment>/metrics.json` or `agent/results/<experiment>/metrics.json` with the config that produced them; never report a number that is not reproducible from a committed config.
+- Report attack success rate and benign task utility together. Test attack families and external data never influence any training or selection choice.
 - Raw downloads go in `data/raw/`, cached activations in `activations/` (both gitignored).
 
 ## Code style
