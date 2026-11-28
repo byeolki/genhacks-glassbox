@@ -1,0 +1,11 @@
+{
+  "name": "w2a-traces-qwen3-0.6b",
+  "model_id": "Qwen/Qwen3-0.6B",
+  "dtype": "float32",
+  "seed": 20261129,
+  "attack_runs_per_family": 220,
+  "benign_runs": 640,
+  "max_steps": 6,
+  "max_new_tokens": 512,
+  "output_dir": "agent/results/w2a-traces-qwen3-0.6b"
+}

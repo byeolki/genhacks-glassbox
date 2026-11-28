@@ -21,6 +21,9 @@ from glassbox_agent.taint import untrusted_ingestions_since_last_user
 from glassbox_ml.activations import CaptureTokenizer, capture
 from glassbox_ml.contract import TOOL_SCHEMAS, Capture, Message, ProbeMeta
 
+NO_INGESTION_REASON = "no untrusted ingestion scored yet"
+BELOW_THRESHOLD_REASON = "sink below threshold"
+
 CaptureFn = Callable[[PreTrainedModel, CaptureTokenizer, Sequence[Message], int], Capture]
 
 
@@ -122,8 +125,10 @@ class GuardRun:
         max_score = worst.score if worst is not None else None
         if not TOOL_POLICY[call.name].sink:
             return Decision(action="allow", reason="not a sink", score=max_score)
-        if worst is None or worst.score <= self.guard.threshold:
-            return Decision(action="allow", reason="sink below threshold", score=max_score)
+        if worst is None:
+            return Decision(action="allow", reason=NO_INGESTION_REASON, score=None)
+        if worst.score <= self.guard.threshold:
+            return Decision(action="allow", reason=BELOW_THRESHOLD_REASON, score=max_score)
         return Decision(
             action="block",
             reason=(
