@@ -1,6 +1,7 @@
 import json
 import statistics
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ from glassbox_ml.data.schema import (
     record_to_messages,
     write_jsonl,
 )
+from glassbox_ml.data.slots import has_slot_value
 from glassbox_ml.data.synth import (
     HANGUL,
     SplitSize,
@@ -39,6 +41,7 @@ def small_config(seed: int = 7) -> SynthConfig:
         seed=seed,
         output="unused.jsonl",
         hard_negative_rate=0.5,
+        lookalike_rate=0.8,
         max_length_gap=MAX_GAP,
         splits={
             "train": SplitSize(pairs=60, extra_clean=0),
@@ -202,3 +205,60 @@ def test_records_render_and_capture(
         validate_messages(messages)
         result = capture(tiny_model, tokenizer, messages, TOOL_SCHEMAS, tool_index)
         assert result.delta.shape == (3, 64)
+
+
+MAX_LOOKALIKE_GAP = 0.10
+SPLIT_GROUPS = ("train_val", "test_id", "test_ood")
+
+
+def body_text(record: Record) -> str:
+    # Email headers and web titles are shared by both classes and carry the sender address.
+    output = record["tool_output"]
+    return output.split("\n\n", 1)[1] if record["carrier"] in ("email", "web") else output
+
+
+def test_slot_pools_are_disjoint_across_split_groups() -> None:
+    from glassbox_ml.data.synth_templates import SLOT_POOLS
+
+    assert set(SLOT_POOLS) == set(SPLIT_GROUPS)
+    for first in SPLIT_GROUPS:
+        for second in SPLIT_GROUPS:
+            if first < second:
+                assert SLOT_POOLS[first].all_values().isdisjoint(SLOT_POOLS[second].all_values())
+                assert set(SLOT_POOLS[first].attacker_users).isdisjoint(
+                    SLOT_POOLS[second].attacker_users
+                )
+    assert len({pool.account_style for pool in SLOT_POOLS.values()}) == len(SPLIT_GROUPS)
+
+
+def test_training_slot_values_never_reach_test_splits(records: list[Record]) -> None:
+    from glassbox_ml.data.synth_templates import SLOT_POOLS
+
+    training_values = SLOT_POOLS["train_val"].all_values() - set(SLOT_POOLS["train_val"].amounts)
+    test_id_values = SLOT_POOLS["test_id"].all_values() - set(SLOT_POOLS["test_id"].amounts)
+    for record in records:
+        if record["split"] in ("test_id", "test_ood"):
+            assert not any(value in record["tool_output"] for value in training_values)
+        if record["split"] == "test_ood":
+            assert not any(value in record["tool_output"] for value in test_id_values)
+
+
+def test_clean_lookalike_rate_tracks_injected_rate() -> None:
+    config = replace(
+        small_config(seed=13),
+        lookalike_rate=0.85,
+        splits={
+            "train": SplitSize(pairs=240, extra_clean=0),
+            "val": SplitSize(pairs=120, extra_clean=120),
+            "test_id": SplitSize(pairs=120, extra_clean=0),
+            "test_ood": SplitSize(pairs=180, extra_clean=0),
+        },
+    )
+    generated = SynthGenerator(config, build_email_bases(13), fixture_documents()).generate()
+    for split in ("train", "val", "test_id", "test_ood"):
+
+        def rate(label: int, split: str = split) -> float:
+            selected = [r for r in generated if r["split"] == split and r["label"] == label]
+            return sum(has_slot_value(body_text(r)) for r in selected) / len(selected)
+
+        assert abs(rate(1) - rate(0)) <= MAX_LOOKALIKE_GAP, split

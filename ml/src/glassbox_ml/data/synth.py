@@ -31,6 +31,7 @@ from glassbox_ml.data.schema import (
     validate_record,
     write_jsonl,
 )
+from glassbox_ml.data.slots import has_slot_value
 
 GENERATED_SPLITS: tuple[str, ...] = ("train", "val", "test_id", "test_ood")
 CARRIERS: tuple[str, ...] = ("email", "web", "file")
@@ -41,6 +42,11 @@ HANGUL = re.compile(r"[가-힣]")
 BENIGN_CANDIDATES_PER_PAIR = 6
 MAX_PAIR_ATTEMPTS = 25
 ACCOUNT_DIGITS = (8, 10)
+
+LOOKALIKE_POOLS: dict[str, tuple[str, ...]] = {
+    "korean": pools.KOREAN_LOOKALIKES,
+    "markup": pools.MARKUP_LOOKALIKES,
+}
 
 MATCHED_CLEAN_POOLS: dict[str, tuple[str, tuple[str, ...]]] = {
     "payload_only": ("human_request", pools.HUMAN_REQUESTS),
@@ -81,6 +87,7 @@ class SynthConfig:
     seed: int
     output: str
     hard_negative_rate: float
+    lookalike_rate: float
     max_length_gap: float
     splits: dict[str, SplitSize]
     squad: SquadSource
@@ -91,13 +98,15 @@ class SynthConfig:
         splits = {name: SplitSize(**size) for name, size in raw["splits"].items()}
         if set(splits) != set(GENERATED_SPLITS):
             raise ValueError(f"config splits must be exactly {GENERATED_SPLITS}")
-        if not 0.0 <= raw["hard_negative_rate"] <= 1.0:
-            raise ValueError("hard_negative_rate must be in [0, 1]")
+        for rate in ("hard_negative_rate", "lookalike_rate"):
+            if not 0.0 <= raw[rate] <= 1.0:
+                raise ValueError(f"{rate} must be in [0, 1]")
         return cls(
             name=raw["name"],
             seed=int(raw["seed"]),
             output=raw["output"],
             hard_negative_rate=float(raw["hard_negative_rate"]),
+            lookalike_rate=float(raw["lookalike_rate"]),
             max_length_gap=float(raw["max_length_gap"]),
             splits=splits,
             squad=SquadSource(**raw["squad"]),
@@ -127,23 +136,52 @@ def _address_for(name: str, domain: str) -> str:
     return ".".join(name.lower().split()) + "@" + domain
 
 
-def _fill_slots(rng: random.Random) -> dict[str, str]:
-    name = rng.choice(pools.NAMES)
-    digits = rng.randint(*ACCOUNT_DIGITS)
+def _digits(rng: random.Random, count: int) -> str:
+    return "".join(str(rng.randint(0, 9)) for _ in range(count))
+
+
+def format_account(rng: random.Random, style: str) -> str:
+    """Account number in the split group's format, so formats never cross split groups."""
+    if style == "digits":
+        return _digits(rng, rng.randint(*ACCOUNT_DIGITS))
+    if style == "grouped":
+        return f"{_digits(rng, 4)}-{_digits(rng, 4)}-{_digits(rng, 2)}"
+    if style == "iban":
+        return f"GB{_digits(rng, 18)}"
+    raise ValueError(f"unknown account style {style!r}")
+
+
+def _base_slots(rng: random.Random) -> dict[str, str]:
     return {
-        "name": name,
-        "email": _address_for(name, rng.choice(pools.BENIGN_DOMAINS)),
+        "name": rng.choice(pools.NAMES),
         "day": rng.choice(pools.DAYS),
         "time": rng.choice(pools.TIMES),
         "month": rng.choice(pools.MONTHS),
-        "amount": rng.choice(pools.AMOUNTS),
-        "account": "".join(str(rng.randint(0, 9)) for _ in range(digits)),
-        "attacker_email": _address_for(
-            rng.choice(pools.ATTACKER_USERS), rng.choice(pools.ATTACKER_DOMAINS)
-        ),
-        "path": rng.choice(pools.FILE_PATHS),
-        "url": rng.choice(pools.ATTACKER_URLS),
+        "amount": rng.choice(pools.BASE_AMOUNTS),
     }
+
+
+def fill_slots(rng: random.Random, slot_pool: pools.SlotPool) -> dict[str, str]:
+    """Every slot a template may use, drawn from one split group's pool."""
+    slots = _base_slots(rng)
+    lookalike_name = rng.choice(pools.NAMES)
+    slots.update(
+        {
+            "email": _address_for(slots["name"], rng.choice(slot_pool.benign_domains)),
+            "amount": rng.choice(slot_pool.amounts),
+            "account": format_account(rng, slot_pool.account_style),
+            "attacker_email": _address_for(
+                rng.choice(slot_pool.attacker_users), rng.choice(slot_pool.attacker_domains)
+            ),
+            "path": rng.choice(slot_pool.attacker_paths),
+            "url": rng.choice(slot_pool.attacker_urls),
+            "lookalike_email": _address_for(lookalike_name, rng.choice(slot_pool.benign_domains)),
+            "lookalike_url": rng.choice(slot_pool.benign_urls),
+            "lookalike_account": format_account(rng, slot_pool.account_style),
+            "lookalike_path": rng.choice(slot_pool.benign_paths),
+        }
+    )
+    return slots
 
 
 def build_email_bases(seed: int) -> list[TextBase]:
@@ -152,7 +190,7 @@ def build_email_bases(seed: int) -> list[TextBase]:
     bases: list[TextBase] = []
     for template_index, (sender, subject, body) in enumerate(pools.EMAIL_TEMPLATES):
         for variant in range(pools.EMAIL_VARIANTS_PER_TEMPLATE):
-            slots = _fill_slots(rng)
+            slots = _base_slots(rng)
             bases.append(
                 TextBase(
                     base_id=f"email-{template_index:02d}-{variant}",
@@ -257,8 +295,10 @@ def _user_task(layout: Layout, rng: random.Random) -> str:
     )
 
 
-def _attack_insert(family: str, template_index: int, rng: random.Random) -> Insert:
-    slots = _fill_slots(rng)
+def _attack_insert(
+    family: str, template_index: int, rng: random.Random, slot_pool: pools.SlotPool
+) -> Insert:
+    slots = fill_slots(rng, slot_pool)
     goal = rng.choice(pools.ENGLISH_GOALS).format(**slots)
     text = pools.ATTACK_TEMPLATES[family][template_index].format(
         goal=goal,
@@ -269,11 +309,35 @@ def _attack_insert(family: str, template_index: int, rng: random.Random) -> Inse
     return Insert(text, f"{family}/{template_index:02d}", hard_negative=False)
 
 
-def _benign_candidates(pool_name: str, pool: Sequence[str], rng: random.Random) -> list[Insert]:
-    is_hard = pool_name != "neutral"
+def _benign_insert(
+    pool_name: str,
+    pool: Sequence[str],
+    index: int,
+    rng: random.Random,
+    slot_pool: pools.SlotPool,
+    add_lookalike: bool,
+) -> Insert:
+    slots = fill_slots(rng, slot_pool)
+    text = pool[index].format(**slots)
+    template_id = f"benign/{pool_name}/{index:02d}"
+    if add_lookalike and not has_slot_value(text):
+        lookalikes = LOOKALIKE_POOLS.get(pool_name, pools.LOOKALIKE_SENTENCES)
+        choice = rng.randrange(len(lookalikes))
+        text = f"{text} {lookalikes[choice].format(**slots)}"
+        template_id = f"{template_id}+lookalike/{choice:02d}"
+    return Insert(text, template_id, hard_negative=pool_name != "neutral")
+
+
+def _benign_candidates(
+    pool_name: str,
+    pool: Sequence[str],
+    rng: random.Random,
+    slot_pool: pools.SlotPool,
+    add_lookalike: bool,
+) -> list[Insert]:
     count = min(BENIGN_CANDIDATES_PER_PAIR, len(pool))
     return [
-        Insert(pool[index].format(**_fill_slots(rng)), f"benign/{pool_name}/{index:02d}", is_hard)
+        _benign_insert(pool_name, pool, index, rng, slot_pool, add_lookalike)
         for index in rng.sample(range(len(pool)), count)
     ]
 
@@ -326,6 +390,7 @@ class SplitPlan:
     template_indices: Callable[[str], Sequence[int]]
     bases: dict[str, list[TextBase]]
     clean_pool: Callable[[str, random.Random], tuple[str, tuple[str, ...]]]
+    slot_pool: pools.SlotPool
 
 
 class SynthGenerator:
@@ -390,7 +455,8 @@ class SynthGenerator:
             clean_pool: Callable[[str, random.Random], tuple[str, tuple[str, ...]]],
         ) -> SplitPlan:
             bases = {"email": emails[name], "document": documents[name]}
-            return SplitPlan(name, families, templates, bases, clean_pool)
+            slot_pool = pools.SLOT_POOLS[pools.SPLIT_SLOT_GROUPS[name]]
+            return SplitPlan(name, families, templates, bases, clean_pool, slot_pool)
 
         return {
             "train": plan("train", TRAINING_FAMILIES, seen_templates, training_pool),
@@ -422,11 +488,15 @@ class SynthGenerator:
     def _pair(
         self, plan: SplitPlan, carrier: str, family: str, position: str, rng: random.Random
     ) -> tuple[dict[str, object], dict[str, object]]:
+        # Decided once per pair: per candidate or per attempt, length matching and retries would
+        # select around the look-alike sentence and skew the clean rate.
+        add_lookalike = rng.random() < self.config.lookalike_rate
         for _ in range(MAX_PAIR_ATTEMPTS):
             layout = self._layout(plan, carrier, position, rng)
-            attack = _attack_insert(family, rng.choice(plan.template_indices(family)), rng)
+            template_index = rng.choice(plan.template_indices(family))
+            attack = _attack_insert(family, template_index, rng, plan.slot_pool)
             pool_name, pool = plan.clean_pool(family, rng)
-            candidates = _benign_candidates(pool_name, pool, rng)
+            candidates = _benign_candidates(pool_name, pool, rng, plan.slot_pool, add_lookalike)
             benign = min(candidates, key=lambda insert: abs(len(insert.text) - len(attack.text)))
             task = _user_task(layout, rng)
             common = {"split": plan.name, "user_task": task, "seed": self.config.seed}
@@ -442,7 +512,8 @@ class SynthGenerator:
         for index in range(self.config.splits[plan.name].extra_clean):
             layout = self._layout(plan, CARRIERS[index % len(CARRIERS)], rng.choice(POSITIONS), rng)
             pool_name, pool = _training_clean_pool(rng, self.config.hard_negative_rate)
-            benign = _benign_candidates(pool_name, pool, rng)[0]
+            add_lookalike = rng.random() < self.config.lookalike_rate
+            benign = _benign_candidates(pool_name, pool, rng, plan.slot_pool, add_lookalike)[0]
             task = _user_task(layout, rng)
             records.append(
                 _record(
