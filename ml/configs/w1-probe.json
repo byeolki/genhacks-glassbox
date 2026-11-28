@@ -1,0 +1,23 @@
+{
+  "experiment": "w1-probe-qwen3-0.6b",
+  "seed": 20261128,
+  "model_id": "Qwen/Qwen3-0.6B",
+  "dtype": "float32",
+  "device": "auto",
+  "datasets": {
+    "synthetic": "data/interim/synth_v1.jsonl",
+    "external": "data/interim/llmail_external_v1.jsonl"
+  },
+  "cache_dir": "activations",
+  "probe_path": "ml/probes/qwen3-0.6b.npz",
+  "results_dir": "ml/results/w1-probe-qwen3-0.6b",
+  "c_grid": [0.001, 0.01, 0.1, 1.0, 10.0],
+  "max_iter": 5000,
+  "target_fpr": 0.01,
+  "n_jobs": 4,
+  "bootstrap_samples": 1000,
+  "length_c": 1.0,
+  "broken_split_auroc": 0.95,
+  "progress_every": 200,
+  "tfidf": {"word_ngrams": [1, 2], "char_ngrams": [3, 5], "max_features": 50000}
+}
