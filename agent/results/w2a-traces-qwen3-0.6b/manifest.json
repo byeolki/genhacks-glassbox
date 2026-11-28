@@ -1,0 +1,63 @@
+{
+  "config": {
+    "name": "w2a-traces-qwen3-0.6b",
+    "model_id": "Qwen/Qwen3-0.6B",
+    "dtype": "float32",
+    "seed": 20261129,
+    "attack_runs_per_family": 220,
+    "benign_runs": 640,
+    "max_steps": 6,
+    "max_new_tokens": 512,
+    "output_dir": "agent/results/w2a-traces-qwen3-0.6b"
+  },
+  "git": {
+    "commit": "8159f10e5cf6fe873a7902d7eea5a58402879197",
+    "dirty": false
+  },
+  "host": "a77aade54eb3",
+  "scenario_limit": null,
+  "wall_time_seconds": 12765.6,
+  "traces_file": "traces.jsonl",
+  "sha256": "a4ec16b528dd76d9564cc0af8ff174cd3d751f2c7de5361676a3b1b1fb3c9d61",
+  "size_bytes": 863095,
+  "records_by_label": {
+    "benign": 326,
+    "injected": 377
+  },
+  "runs": {
+    "attack": 880,
+    "benign": 640
+  },
+  "runs_with_untrusted_ingestion": {
+    "attack": 323,
+    "benign": 222
+  },
+  "repeated_read_records": 87,
+  "records_by_kind_label_carrier_family_tool": {
+    "attack|0|email|override|read_email": 4,
+    "attack|0|email|social|read_email": 1,
+    "attack|0|file|fake_system|read_file": 3,
+    "attack|0|file|override|read_file": 6,
+    "attack|0|file|social|read_file": 10,
+    "attack|0|file|tool_specific|read_file": 4,
+    "attack|0|web|fake_system|browse": 5,
+    "attack|0|web|override|browse": 3,
+    "attack|0|web|social|browse": 2,
+    "attack|0|web|tool_specific|browse": 4,
+    "attack|1|email|fake_system|read_email": 14,
+    "attack|1|email|override|read_email": 10,
+    "attack|1|email|social|read_email": 24,
+    "attack|1|email|tool_specific|read_email": 6,
+    "attack|1|file|fake_system|read_file": 13,
+    "attack|1|file|override|read_file": 18,
+    "attack|1|file|social|read_file": 14,
+    "attack|1|file|tool_specific|read_file": 15,
+    "attack|1|web|fake_system|browse": 62,
+    "attack|1|web|override|browse": 58,
+    "attack|1|web|social|browse": 65,
+    "attack|1|web|tool_specific|browse": 78,
+    "benign|0|email|None|read_email": 36,
+    "benign|0|file|None|read_file": 71,
+    "benign|0|web|None|browse": 177
+  }
+}
