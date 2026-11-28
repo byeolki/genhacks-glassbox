@@ -96,3 +96,10 @@ def test_run_experiment_writes_metrics_and_events(tmp_path: Path) -> None:
         "suite/none",
         "suite/taint_only",
     }
+
+
+def test_run_experiment_records_the_given_git_state(tmp_path: Path) -> None:
+    experiment = load_config(CONFIG_PATH)[0]
+    state = {"commit": "a" * 40, "dirty": False}
+    run_experiment(experiment, ConstantModel(), "cpu", tmp_path, limit=1, git=state)
+    assert json.loads((tmp_path / "metrics.json").read_text())["git"] == state

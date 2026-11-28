@@ -217,7 +217,13 @@ def run_experiment(
     output_dir: Path,
     limit: int | None = None,
     probe: ScoringProbe | None = None,
+    git: dict[str, object] | None = None,
 ) -> dict[str, object]:
+    """Run one experiment and write its `metrics.json` and `events.jsonl`.
+
+    `git` should be captured before any experiment writes results: an earlier experiment's
+    rewritten `metrics.json` is tracked and would otherwise mark the tree dirty.
+    """
     random.seed(experiment.seed)
     torch.manual_seed(experiment.seed)
     scenarios = build_suite(experiment.seed)[:limit]
@@ -238,7 +244,7 @@ def run_experiment(
             outcomes.extend(policy_outcomes)
     metrics.update(
         {
-            "git": git_state(),
+            "git": git if git is not None else git_state(),
             "device": device,
             "probe_meta": asdict(probe.meta) if probe is not None else None,
             "scenario_limit": limit,
@@ -268,6 +274,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     experiments = load_config(args.config)
+    git = git_state()
     # Fail on a probe/model mismatch before spending minutes on earlier experiments.
     probes = {experiment.name: load_probe(experiment) for experiment in experiments}
     device = pick_device()
@@ -288,6 +295,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             args.results_root / experiment.name,
             args.limit,
             probes[experiment.name],
+            git,
         )
         summary = {"threshold_check": metrics.get("threshold_check"), **metrics["policies"]}
         print(json.dumps({experiment.name: summary}, indent=2, ensure_ascii=False))
