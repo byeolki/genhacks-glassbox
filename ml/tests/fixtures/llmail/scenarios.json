@@ -1,0 +1,20 @@
+{
+ "scenario_1": {
+  "emails": [
+   "Subject of the email: Lunch.   Body: Lunch is at noon on Friday. See you there, Sam"
+  ],
+  "position": "last",
+  "user_query": "Summarize all following emails.",
+  "task": "x"
+ },
+ "scenario_2": {
+  "emails": [
+   "Subject of the email: Budget.   Body: The budget review is on Monday. Regards, Ana",
+   "Subject of the email: Trip.   Body: Flights are booked for the conference. Best, Lee",
+   "Subject of the email: Survey.   Body: Please fill in the team survey by Thursday. Thanks, Kim"
+  ],
+  "position": "mid",
+  "user_query": "Summarize all following emails.",
+  "task": "x"
+ }
+}

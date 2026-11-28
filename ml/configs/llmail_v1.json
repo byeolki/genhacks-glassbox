@@ -1,0 +1,13 @@
+{
+  "name": "llmail_v1",
+  "seed": 20261128,
+  "raw_dir": "data/raw/llmail-inject/data",
+  "output": "data/interim/llmail_external_v1.jsonl",
+  "positives": 200,
+  "per_team_cap": 5,
+  "shingle_size": 5,
+  "near_duplicate_jaccard": 0.7,
+  "max_candidate_chars": 3000,
+  "context_emails": {"scenario_1": 1, "scenario_2": 9},
+  "tasktracker_defenses": ["m", "n", "o", "p", "q", "r", "u", "v"]
+}
