@@ -68,6 +68,7 @@ def synthetic_records() -> list[Record]:
         output="unused",
         hard_negative_rate=0.5,
         lookalike_rate=0.8,
+        template_version=2,
         max_length_gap=0.15,
         splits={
             "train": SplitSize(pairs=80, extra_clean=0),
