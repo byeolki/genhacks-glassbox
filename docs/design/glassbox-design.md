@@ -199,7 +199,7 @@ agent/
 ```
 
 - Python 3.12, `uv`, `ruff` (lint + format), `pytest` with markers `slow` (downloads or runs a real model) and default fast tests.
-- Fast tests build a tiny random `Qwen3ForCausalLM` from a small `Qwen3Config` and reuse the real Qwen3-0.6B tokenizer (cached once with `huggingface-cli download Qwen/Qwen3-0.6B --include "tokenizer*"`), so they need no model weights.
+- Fast tests build a tiny random `Qwen3ForCausalLM` from a small `Qwen3Config` and reuse the real Qwen3-0.6B tokenizer (cached once with `hf download Qwen/Qwen3-0.6B --include "tokenizer*"`; `huggingface-cli` is deprecated in huggingface-hub 2.x), so they need no model weights.
   - **Config:** `vocab_size=len(tokenizer)` (151669, not `tokenizer.vocab_size`, because added special tokens have higher ids), `hidden_size=64`, `intermediate_size=128`, `num_hidden_layers=2`, `num_attention_heads=4`, `num_key_value_heads=2`, `head_dim=16` (explicit; not derived in Qwen3).
   - **Seeding:** `torch.manual_seed`.
 - **uv workspace details (verified):**

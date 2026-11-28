@@ -14,4 +14,6 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | pytest | Dev tool | Test runner |
 | Ruff | Dev tool | Linting and formatting |
 | uv | Dev tool | Python workspace and dependency management |
+| Hatchling | Dev tool | Build backend for the workspace packages |
+| Hugging Face Hub CLI (`hf`) | Dev tool | Caching the Qwen3 tokenizer and weights |
 | Qwen3-0.6B (Alibaba Qwen, Apache-2.0) | Model | Tiny local model and tokenizer for development and fast tests |

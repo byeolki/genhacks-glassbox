@@ -26,6 +26,6 @@ target-version = "py312"
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["ml/tests"]
-addopts = "-m 'not slow'"
+testpaths = ["ml/tests", "agent/tests"]
+addopts = "-m 'not slow' --import-mode=importlib"
 markers = ["slow: downloads or runs a real model"]
