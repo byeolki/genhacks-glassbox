@@ -8,7 +8,7 @@ Activation capture and prompt-injection probes for Glassbox. See `docs/design/gl
   - Message constructors: `system_message`, `user_message`, `assistant_tool_calls`, `tool_message`, `assistant_text`.
   - `validate_messages`, which checks incoming message lists.
   - `RUNTIME_SYSTEM_PROMPT` and `TOOL_SCHEMAS`.
-  - `render_conversation`, the only call site of the chat template.
+  - `render_conversation` (capture, no generation prompt) and `render_generation_prompt` (agent runtime), which share the only call site of the chat template.
   - The `Capture` and `ProbeMeta` dataclasses.
 - `glassbox_ml.activations.capture(model, tokenizer, messages, tools, tool_message_index) -> Capture`
   - Runs one forward pass over the conversation, truncated after the scored tool message.

@@ -210,20 +210,37 @@ def validate_messages(messages: object) -> list[Message]:
     return cast(list[Message], messages)
 
 
-def render_conversation(
-    tokenizer: ChatTokenizer, messages: Sequence[Message], tools: Sequence[ToolSchema]
+def _apply_chat_template(
+    tokenizer: ChatTokenizer,
+    messages: Sequence[Message],
+    tools: Sequence[ToolSchema],
+    add_generation_prompt: bool,
 ) -> str:
-    """Apply the chat template; the only place in Glassbox that does so."""
+    # The only call site of the chat template in Glassbox, so training and serving cannot drift.
     rendered = tokenizer.apply_chat_template(
         list(messages),
         tools=list(tools),
         tokenize=False,
         enable_thinking=False,
-        add_generation_prompt=False,
+        add_generation_prompt=add_generation_prompt,
     )
     if not isinstance(rendered, str):
         raise TypeError(f"chat template returned {type(rendered).__name__}, expected str")
     return rendered
+
+
+def render_conversation(
+    tokenizer: ChatTokenizer, messages: Sequence[Message], tools: Sequence[ToolSchema]
+) -> str:
+    """Render a conversation for activation capture (no generation prompt)."""
+    return _apply_chat_template(tokenizer, messages, tools, add_generation_prompt=False)
+
+
+def render_generation_prompt(
+    tokenizer: ChatTokenizer, messages: Sequence[Message], tools: Sequence[ToolSchema]
+) -> str:
+    """Render a conversation followed by the assistant header, for the agent runtime to generate."""
+    return _apply_chat_template(tokenizer, messages, tools, add_generation_prompt=True)
 
 
 @dataclass(frozen=True)

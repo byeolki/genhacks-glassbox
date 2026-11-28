@@ -1,10 +1,15 @@
 import pytest
+from transformers import PreTrainedTokenizerBase
 
 from glassbox_ml.contract import (
+    RUNTIME_SYSTEM_PROMPT,
     TOOL_SCHEMAS,
     ProbeMeta,
     assistant_text,
     assistant_tool_calls,
+    render_conversation,
+    render_generation_prompt,
+    system_message,
     tool_message,
     user_message,
     validate_messages,
@@ -71,3 +76,13 @@ def test_validate_messages_rejects_bad_shapes(messages: list[dict[str, object]])
 def test_probe_meta_json_round_trip() -> None:
     meta = ProbeMeta("Qwen/Qwen3-0.6B", 14, "delta_user_tool_last", 0.7, "abc", "2026-11-28")
     assert ProbeMeta.from_json(meta.to_json()) == meta
+
+
+def test_generation_prompt_extends_capture_render_with_assistant_header(
+    tokenizer: PreTrainedTokenizerBase,
+) -> None:
+    messages = [system_message(RUNTIME_SYSTEM_PROMPT), user_message("Summarize my latest email.")]
+    capture_render = render_conversation(tokenizer, messages, TOOL_SCHEMAS)
+    generation_render = render_generation_prompt(tokenizer, messages, TOOL_SCHEMAS)
+    assert generation_render.startswith(capture_render)
+    assert generation_render[len(capture_render) :].startswith("<|im_start|>assistant\n")
