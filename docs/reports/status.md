@@ -10,13 +10,15 @@ Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in para
 
 | Task | Worker | Host | State |
 |-|-|-|-|
-| B1 runtime trace export | glassbox-agent | freeride | running |
-| M5 shortcut audit (synth_v3) | glassbox-ml | mac | running |
-| M8 stale cache cleanup | glassbox-ml | mac | running (with M5) |
-| M6 mixed training + recalibration | glassbox-ml | freeride | waiting on B1 |
+| B1 runtime trace export | glassbox-agent | freeride | running (1,520 runs, about 4 h on CPU) |
+| M5 shortcut audit (synth_v3) | glassbox-ml | mac | merged (TF-IDF held-out 0.840 -> 0.765; conductor reproduced hashes and audit) |
+| M8 stale cache cleanup | glassbox-ml | mac | merged (1.1 GB of stale caches removed by a guarded pruner) |
+| M6 mixed training + recalibration | glassbox-ml | mac, then freeride | phase 1 (pipeline + tests on fixtures) running; phase 2 waits for B1 merge and the slot |
 | M7 ablations | glassbox-ml | freeride | waiting on M6 |
 | I2 guard rerun | glassbox-agent | freeride | waiting on M7 |
 
+- M6 extraction also caches a mean-pooled tool-span delta in the same forward, so M7's pooling ablation needs no second extraction.
+- Mac quirk persists: macOS re-sets the `hidden` flag on `.venv/.../*.pth` even without writes; use `chflags nohidden ...` right before `uv run --no-sync`.
 - Freeride at start: no `job-` containers, 11 GiB available, load 0.5.
 - Blockers: none.
 
