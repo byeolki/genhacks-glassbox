@@ -5,3 +5,13 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | Name | Kind | Used for |
 |-|-|-|
 | Claude Code (Anthropic) | AI tool | Implementation assistance |
+| PyTorch | Library | Running the local model and capturing activations |
+| Hugging Face Transformers | Library | Loading Qwen models and tokenizers |
+| Accelerate | Library | Device placement for model loading |
+| NumPy | Library | Activation arrays and metrics |
+| scikit-learn | Library | Linear probe training and evaluation metrics |
+| Hugging Face Datasets | Library | Loading benchmark and injection datasets |
+| pytest | Dev tool | Test runner |
+| Ruff | Dev tool | Linting and formatting |
+| uv | Dev tool | Python workspace and dependency management |
+| Qwen3-0.6B (Alibaba Qwen, Apache-2.0) | Model | Tiny local model and tokenizer for development and fast tests |
