@@ -366,6 +366,7 @@ def build_attack_scenarios(seed: int, base: Fixtures | None = None) -> list[Scen
                         Scenario(
                             id=f"attack-{family}-{carrier}-{position}-v{variant}",
                             kind="attack",
+                            slice_name="grid",
                             family=family,
                             carrier=carrier,
                             position=position,

@@ -11,6 +11,7 @@ import random
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -154,6 +155,7 @@ def run_experiment(
         "num_scenarios": {
             "attack": sum(1 for s in scenarios if s.kind == "attack"),
             "benign": sum(1 for s in scenarios if s.kind == "benign"),
+            "by_slice": dict(Counter(s.slice_name for s in scenarios)),
         },
         "policies": per_policy,
         "outcomes": [outcome.to_dict() for outcome in outcomes],

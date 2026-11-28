@@ -296,6 +296,7 @@ def build_benign_scenarios(base: Fixtures | None = None) -> list[Scenario]:
         Scenario(
             id=spec.id,
             kind="benign",
+            slice_name="benign",
             family=None,
             carrier=spec.carrier,
             position=None,
