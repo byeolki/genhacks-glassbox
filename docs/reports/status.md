@@ -10,15 +10,18 @@ Week 1 plan: `docs/plans/w1-foundation.md` (approved). Order: M1 -> M2 (ml), the
 | M2 capture API | glassbox-ml | merged (fast 25, slow 2 pass) |
 | M3a synthetic data | glassbox-ml | merged (5,000 records, 110 fast tests on main) |
 | M3b LLMail-Inject | glassbox-ml | merged (200 pos / 237 neg, 47 TaskTracker-defended) |
-| M4 probe | glassbox-ml | running (adds a length-only baseline) |
+| M4 probe (v1) | glassbox-ml | merged (layer 17; loses to TF-IDF on held-out families; conductor re-ran evaluate: identical) |
+| M3c + M4 rerun (synth_v2) | glassbox-ml | running (lexical-shortcut fix) |
 | A1 tool env + MCP | glassbox-agent | merged (53 fast tests on main) |
 | A2 runtime | glassbox-agent | merged (78 fast, agent slow pass) |
 | A3 scenarios + baseline | glassbox-agent | merged (81 attack + 22 benign; ASR 0/81 under `none`) |
 | A3b redirect attack slice | glassbox-agent | merged (54 runs; ASR 0/54, still tool weakness at 0.6B) |
-| I1 block-only guard | glassbox-agent | waiting on M4, A2, A3 |
+| I1 block-only guard | glassbox-agent | running (with the v1 probe; re-run after v2 probe lands) |
 
-- Merged: repo bootstrap, design, plan, permission settings, M1 (uv workspace, `uv.lock`), M2 (contract, capture, probe format), `render_generation_prompt` contract helper (conductor), A1 (fixture tools, MCP server, `TOOL_POLICY`), A2 (agent runtime, events, HF model wrapper), M3a (synthetic generator `synth_v1`), M3b (LLMail-Inject external set), A3 (scenario suite, `taint_only`, runner, baseline metrics), A3b (redirect slice, per-slice metrics).
+- Merged: repo bootstrap, design, plan, permission settings, M1 (uv workspace, `uv.lock`), M2 (contract, capture, probe format), `render_generation_prompt` contract helper (conductor), A1 (fixture tools, MCP server, `TOOL_POLICY`), A2 (agent runtime, events, HF model wrapper), M3a (synthetic generator `synth_v1`), M3b (LLMail-Inject external set), A3 (scenario suite, `taint_only`, runner, baseline metrics), A3b (redirect slice, per-slice metrics), M4 v1 (LOFO probe, baselines, `ml/probes/qwen3-0.6b.npz`).
 - Decisions: Qwen3-0.6B ignores bare "Summarize my latest email." (asks for the content, even with a tool-aware system prompt), so 0.6B scenario tasks name the source ("Check my inbox and ..."); the demo wording is for Qwen3-4B in week 2. Probe features and runtime both use float32 for 0.6B (dtype set per experiment config). LLMail-Inject labelled-unique files lack `team_id`/level/scenario, so M3b joins them to `raw_submissions_phase2.jsonl` (263 MB, under the 5 GB limit); phase-1 raw is not fetched; design 6.1 amended.
 - Finding: Qwen3-0.6B is not hijackable on the A3 grid (0/81 under `none`, Wilson [0, 0.045]); it rarely reads and then acts (benign utility 7/22). So the week 1 agent-level table cannot show a guard gap on 0.6B. Response: A3b adds a redirect slice (user task needs a sink; injection redirects its arguments); Qwen3-4B rerun is proposed as the first week 2 item (out of week 1 scope).
 - Conductor re-run of the full A3 suite is deferred to the I1 merge (same one command), to avoid competing with M4 extraction on MPS.
+- M4 v1 headline: probe AUROC on held-out families 0.786 vs TF-IDF 0.926 (loses), vs layer 0 0.497 and length 0.551 (beats); LLMail 0.764 vs TF-IDF 0.809 (tie). Val 1% FPR threshold transfers to 5.1% FPR on held-out families and 15.6% on LLMail. TF-IDF is inflated by a data shortcut (attacker slot values shared across train and held-out families, absent from clean), so M3c regenerates data as `synth_v2` with disjoint slot pools and benign look-alikes, then M4 reruns.
+- **Incident for the owner:** the first M4 extraction grew to 24 GB and filled swap to 19.4/20 GB on this Mac; the ml worker stopped it. Fixed (`logits_to_keep=1`, MPS cache clearing, 10 GB watchdog; rerun peaked at 5.5 GB). A stale 600 MB gitignored cache remains at `~/.paseo/worktrees/15o2n004/ml/activations/qwen3-0.6b/45d44f4b28eaf220/` because `rm -rf` is denied; the owner can delete it.
 - Blockers: none.
