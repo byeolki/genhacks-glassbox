@@ -2,28 +2,41 @@
 
 GenHacks 2026 entry, hard deadline **2026-12-26 17:00 ET (2026-12-27 07:00 KST)**. Read `docs/context/contest-overview.md` and `docs/context/idea-decision.md` before any work.
 
+## Layout
+
+- `ml/`: Python. Dataset generation, activation extraction, probe training, benchmark evaluation.
+- `agent/`: Python (+ web UI later). Agent runtime on a local model, MCP tools, live detection hook, localization, repair, demo UI.
+
 ## Roles
 
-- **Aside** (outside this repo): talks to the user, does research, writes plans. All user decisions arrive through Aside.
-- **Conductor**: one Claude Code agent in Paseo on the `main` workspace of this repo (label `role=conductor`). It turns an approved plan into small tasks, launches one worker per task, reviews and merges their branches into local `main`, and reports to Aside. The conductor does not implement features itself, except trivial fixes while merging.
-- **Workers**: one Claude Code agent per task, each in its own worktree on branch `agent/<slug>` (label `role=worker`). A worker implements exactly one task, runs its verification, commits, writes `docs/reports/<slug>.md`, and stops.
+Paseo project GenHacks Glassbox has four workspaces, each with one standing session:
+
+| Workspace | Session | Checkout | Owns |
+|-|-|-|-|
+| aside | `aside` (provider aside, `role=owner-liaison`) | main checkout | talks to the user, research, plans |
+| conductor | `conductor` (`role=conductor`) | main checkout | task splits, merges, status |
+| ml | `glassbox-ml` (`role=worker`, `area=ml`) | worktree, branch `work/ml` | `ml/` |
+| agent | `glassbox-agent` (`role=worker`, `area=agent`) | worktree, branch `work/agent` | `agent/` |
+
+- All user decisions arrive through Aside. The conductor reports back to Aside.
+- The conductor splits approved plans into tasks, sends them to the workers with `paseo send`, tracks them, and reports back. It does not write feature code itself, except trivial fixes while merging.
+- Workers implement only inside their own area, write `docs/reports/<slug>.md`, and commit locally on their branch. They never push or merge. Before starting a task they rebase on the latest `main`.
+- Shared interfaces between `ml/` and `agent/` (activation hook API, probe file format) are defined in the plan first; the conductor sequences tasks so one side does not block on the other.
+- Repo-wide files (README, CLAUDE.md, .gitignore, `docs/context/`) change on `main` through the conductor.
+- Extra short-lived workers for parallel tasks get their own worktree on `agent/<slug>` and are archived when merged.
 
 ## Conductor workflow (Paseo CLI)
 
-Use `paseo` (inside Paseo it targets the local daemon). Project and workspace ids are in `docs/context/paseo.md`. Add `--label project=glassbox` to every run.
+Use `paseo` (inside Paseo it targets the local daemon). Project, workspace, and agent ids are in `docs/context/paseo.md`. Add `--label project=glassbox` to every run.
 
 ```bash
-WS=$(paseo workspace create --project <project-id> --isolation worktree --path "$PWD" \
-  --mode branch-off --new-branch agent/<slug> --worktree-slug <slug> --base main --json)
-paseo run --workspace <workspaceId> --provider claude --mode acceptEdits \
-  --title <slug> --label role=worker --label task=<slug> --label project=glassbox -d --json "<task prompt>"
-paseo ls -a -g --label role=worker --json   # monitor
+paseo send <worker-agent-id> --no-wait "<task prompt>"
+paseo ls -a -g --label project=glassbox --json   # monitor
 paseo wait <agent-id> --timeout 300 --json
 ```
 
-- At most 3 workers at once. Run two in parallel only when their touched paths do not overlap.
 - Every task prompt includes: goal, touched paths, acceptance criteria, background-safe verification commands, and "commit on your branch, do not push, do not merge".
-- After a worker is idle: read its report and diff, re-run its verification, then merge with `git merge --no-ff agent/<slug>` into `main`. If it fails, `paseo send` fixes to the same worker.
+- After a worker is idle: read its report and diff, re-run its verification, then merge with `git merge --no-ff work/<area>` into `main`. If it fails, `paseo send` fixes to the same worker.
 - Never approve a pending permission on the user's behalf; report it to Aside.
 - Status for Aside goes in `docs/reports/status.md` (what is merged, what is running, blockers). Keep it current.
 
