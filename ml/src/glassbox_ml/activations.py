@@ -145,8 +145,11 @@ def capture(
         tokenizer, validated, tools, tool_message_index
     )
     with torch.inference_mode():
+        # Full-vocabulary logits for every position cost seq_len x 151k floats and are unused.
         outputs = model(
-            input_ids=torch.tensor([input_ids], device=model.device), output_hidden_states=True
+            input_ids=torch.tensor([input_ids], device=model.device),
+            output_hidden_states=True,
+            logits_to_keep=1,
         )
         hidden = torch.stack(
             [state[0, [probe_position, anchor_position]] for state in outputs.hidden_states]

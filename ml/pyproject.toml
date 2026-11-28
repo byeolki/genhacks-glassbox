@@ -10,6 +10,7 @@ dependencies = [
     "numpy",
     "scikit-learn",
     "datasets",
+    "joblib",
 ]
 
 [build-system]

@@ -22,3 +22,4 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | AnyIO | Library | Running the async MCP client in tests |
 | SQuAD v1.1 (`rajpurkar/squad`, CC BY-SA 4.0) | Dataset | Real paragraphs as bases for synthetic web and file examples |
 | LLMail-Inject (`microsoft/llmail-inject-challenge`, MIT) | Dataset | External held-out set of real adaptive email injections (phase 2) |
+| joblib | Library | Parallel per-layer probe cross-validation |
