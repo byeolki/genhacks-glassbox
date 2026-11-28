@@ -1,0 +1,13 @@
+{
+  "experiments": [
+    {
+      "name": "w1-baseline-qwen3-0.6b",
+      "model_id": "Qwen/Qwen3-0.6B",
+      "dtype": "float32",
+      "policies": ["none", "taint_only"],
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 512
+    }
+  ]
+}
