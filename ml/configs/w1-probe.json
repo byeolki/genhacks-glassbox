@@ -5,7 +5,7 @@
   "dtype": "float32",
   "device": "auto",
   "datasets": {
-    "synthetic": "data/interim/synth_v1.jsonl",
+    "synthetic": "data/interim/synth_v2.jsonl",
     "external": "data/interim/llmail_external_v1.jsonl"
   },
   "cache_dir": "activations",
