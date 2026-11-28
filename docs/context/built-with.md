@@ -20,3 +20,4 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | MCP Python SDK (`mcp` 2.x) | Library | Stdio MCP server for the fake tools and the in-process test client |
 | Pydantic | Library | Tool parameter descriptions in the MCP server schemas |
 | AnyIO | Library | Running the async MCP client in tests |
+| SQuAD v1.1 (`rajpurkar/squad`, CC BY-SA 4.0) | Dataset | Real paragraphs as bases for synthetic web and file examples |
