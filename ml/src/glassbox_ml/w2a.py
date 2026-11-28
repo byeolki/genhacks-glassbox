@@ -397,6 +397,12 @@ def evaluation_slices(split: str, data: SplitData) -> dict[str, np.ndarray]:
                     )
                 ]
             )
+    if split in TRACE_SPLITS:
+        # B1 traces are mostly web reads, so per-carrier slices keep that skew visible.
+        for carrier in sorted({record["carrier"] for record in data.records}):
+            slices[f"carrier={carrier}"] = np.array(
+                [index for index, record in enumerate(data.records) if record["carrier"] == carrier]
+            )
     if split == "external":
         slices["tasktracker_defended"] = np.array(
             [

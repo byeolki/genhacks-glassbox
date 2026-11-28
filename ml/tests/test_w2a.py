@@ -186,6 +186,7 @@ def test_evaluation_is_deterministic_and_covers_every_slice(w1_probe: str) -> No
     for model in body["headline"].values():
         assert set(model) == set(EVALUATION_SPLITS)
     assert "trace_test/all" in body["comparisons"]
+    assert {"all", "carrier=email", "carrier=web"} <= set(body["headline"]["probe"]["trace_test"])
     assert set(body["comparisons"]["test_ood/all"]) == {
         "w1_probe",
         "tfidf",
