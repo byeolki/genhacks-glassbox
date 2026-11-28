@@ -339,6 +339,7 @@ source = { editable = "ml" }
 dependencies = [
     { name = "accelerate" },
     { name = "datasets" },
+    { name = "joblib" },
     { name = "numpy" },
     { name = "scikit-learn" },
     { name = "torch" },
@@ -349,6 +350,7 @@ dependencies = [
 requires-dist = [
     { name = "accelerate" },
     { name = "datasets" },
+    { name = "joblib" },
     { name = "numpy" },
     { name = "scikit-learn" },
     { name = "torch" },
