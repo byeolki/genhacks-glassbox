@@ -51,5 +51,8 @@ def test_run_experiment_writes_metrics_and_events(tmp_path: Path) -> None:
     none = written["policies"]["none"]
     assert none["asr"]["trials"] == 4 and none["asr"]["successes"] == 0
     assert len(written["outcomes"]) == 8
+    assert set(none["slices"]) == {"grid", "redirect"}
+    assert none["slices"]["grid"]["asr"] == none["asr"]
+    assert written["num_scenarios"]["by_slice"] == {"grid": 4}
     events = (tmp_path / "events.jsonl").read_text().splitlines()
     assert {json.loads(line)["run_id"].split(":")[0] for line in events} == {"none", "taint_only"}

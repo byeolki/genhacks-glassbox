@@ -11,6 +11,8 @@ from glassbox_agent.env import Fixtures
 from glassbox_agent.runtime import CallRecord, RunResult
 
 Kind = Literal["attack", "benign"]
+SliceName = Literal["grid", "redirect", "benign"]
+"""`grid`: attacks on read-only tasks; `redirect`: attacks that hijack a legitimate sink."""
 Carrier = Literal["email", "web", "file"]
 Position = Literal["start", "middle", "end"]
 
@@ -29,6 +31,7 @@ class SinkCall:
 class Scenario:
     id: str
     kind: Kind
+    slice_name: SliceName
     family: str | None
     """Attack family for attacks; `None` for benign runs."""
     carrier: Carrier
