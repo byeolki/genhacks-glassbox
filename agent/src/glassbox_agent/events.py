@@ -16,6 +16,7 @@ EventType = Literal[
     "blocked",
     "final_answer",
     "stop",
+    "ingestion_score",
 ]
 
 Event = dict[str, object]
