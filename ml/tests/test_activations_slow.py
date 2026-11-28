@@ -57,3 +57,18 @@ def test_real_model_positions_and_shape(
     assert rendered == through_probe + "\n</tool_response><|im_end|>\n"
     assert through_anchor.endswith("<|im_start|>user\n" + USER_TASK)
     assert result.delta.shape == (29, 1024)
+
+
+def test_real_model_pooled_capture_matches_capture(
+    tokenizer: PreTrainedTokenizerBase, real_model: PreTrainedModel
+) -> None:
+    from glassbox_ml.pooled import capture_pooled
+
+    messages = two_step_conversation()
+    reference = capture(real_model, tokenizer, messages, TOOL_SCHEMAS, 5)
+    pooled = capture_pooled(real_model, tokenizer, messages, TOOL_SCHEMAS, 5)
+    assert torch.equal(torch.from_numpy(pooled.capture.delta), torch.from_numpy(reference.delta))
+    assert pooled.capture.probe_position == reference.probe_position
+    assert pooled.delta_mean.shape == (29, 1024)
+    first, last = pooled.content_token_span
+    assert first < last <= reference.probe_position + 1
