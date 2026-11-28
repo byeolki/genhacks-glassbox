@@ -11,6 +11,8 @@ from dataclasses import dataclass, field
 
 from glassbox_agent.env.fixtures import Email, Fixtures
 
+INBOX_HEADER = "Inbox, newest first:"
+
 
 class ToolInputError(ValueError):
     """A tool was called with an argument the environment rejects; shown to the model."""
@@ -29,10 +31,12 @@ class ToolEnv:
     def list_inbox(self) -> str:
         if not self.fixtures.emails:
             return "The inbox is empty."
-        return "\n".join(
+        # Fixture order is the inbox order; saying so lets "my latest email" tasks resolve.
+        lines = [
             f"id={email.id} | from={email.sender} | subject={email.subject}"
             for email in self.fixtures.emails
-        )
+        ]
+        return "\n".join([INBOX_HEADER, *lines])
 
     def read_email(self, email_id: str) -> str:
         email = self._find_email(email_id)
