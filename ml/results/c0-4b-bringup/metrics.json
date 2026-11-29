@@ -1,0 +1,57 @@
+{
+  "forward_with_hidden_states": {
+    "1024": {
+      "median_seconds": 1.847194000001764,
+      "seconds": [
+        1.8485287920047995,
+        1.847194000001764,
+        1.8361210830044001
+      ],
+      "tokens": 1034
+    },
+    "2048": {
+      "median_seconds": 3.693778916989686,
+      "seconds": [
+        3.6970014999969862,
+        3.691319542005658,
+        3.693778916989686
+      ],
+      "tokens": 2054
+    },
+    "256": {
+      "median_seconds": 1.2512617080064956,
+      "seconds": [
+        1.2472899159911321,
+        1.2512617080064956,
+        1.2526909580046777
+      ],
+      "tokens": 704
+    }
+  },
+  "generation": {
+    "generated_tokens": 64,
+    "prompt_tokens": 797,
+    "seconds": 4.466315082987421,
+    "seconds_per_token": 0.06978617317167846
+  },
+  "load_seconds": 3.6917077919933945,
+  "measured_at": "2026-11-29T08:27:04+00:00",
+  "peak_mps_driver_gib": 7.5419464111328125,
+  "peak_rss_gib": 4.7091217041015625,
+  "profile": {
+    "device": "mps",
+    "dtype": "bfloat16",
+    "hidden_size": 2560,
+    "max_input_tokens": 2048,
+    "max_new_tokens": 128,
+    "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+    "num_layers": 36,
+    "revision": "cdbee75f17c01a7cc42f958dc650907174af0554"
+  },
+  "profile_path": "ml/configs/models/qwen3-4b.json",
+  "swap_used_mb": {
+    "after": 8297.81,
+    "before": 8633.81
+  },
+  "torch": "2.15.0"
+}
