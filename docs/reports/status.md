@@ -6,20 +6,20 @@ Updated: 2026-11-29 (conductor)
 
 Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-11-29). Order: C0 (MPS) -> C1 -> C2 (agent, MPS) -> M9 extraction (ml, MPS) -> M10 (ml, freeride) -> I3 (agent, MPS).
 
-**MPS slot** (only the holder may load Qwen3-4B; one 4B process at a time; stop if swap grows > 4 GB above job start, `memory_pressure` critical for > 30 consecutive s, or RSS > 16 GB): **glassbox-ml (C0)**.
+**MPS slot: CLOSED for Qwen3-4B** (owner decision 2026-11-29: no Qwen3-4B on this Mac at all; Aside is arranging another host). Nobody loads 4B on MPS. Work that does not load 4B may continue.
 
 | Task | Worker | Host | State |
 |-|-|-|-|
 Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in repeated Bash calls under 10 min each until it ends; never end a turn while a job runs. The conductor waits on workers with `paseo wait` in a loop.
 
-| C0 4B bring-up | glassbox-ml (reassigned from agent; agent is on I2) | mac MPS | running (retry under the revised rule); earlier: swap was 4.76 GB before the load (owner's other work: a livescope job about 3.5 GB, a Simulator); the first 4B load hit 8.32 GB swap in 8 s and the watchdog stopped it; swap is still 8.2 GB. Done on work/ml (2d6a5f1, not merged): 4B download (7.5 GB, revision `cdbee75f`), model profiles, direct-to-MPS loader fix (untested), gated 4B tests, benchmark. |
-| C1 4B baseline suite | glassbox-agent | mac MPS | waiting on C0 and I2 |
-| C2 4B runtime traces | glassbox-agent | mac MPS | waiting on C1 |
-| M9 4B feature extraction | glassbox-ml | mac MPS | waiting on C2 |
+| C0 4B bring-up | glassbox-ml (reassigned from agent; agent is on I2) | mac MPS | **cancelled (owner: no 4B on the Mac)**; no 4B process running (checked); earlier: swap was 4.76 GB before the load (owner's other work: a livescope job about 3.5 GB, a Simulator); the first 4B load hit 8.32 GB swap in 8 s and the watchdog stopped it; swap is still 8.2 GB. Done on work/ml (2d6a5f1, not merged): 4B download (7.5 GB, revision `cdbee75f`), model profiles, direct-to-MPS loader fix (untested), gated 4B tests, benchmark. |
+| C1 4B baseline suite | glassbox-agent | TBD (not the Mac) | waiting on C0 and I2 |
+| C2 4B runtime traces | glassbox-agent | TBD (not the Mac) | waiting on C1 |
+| M9 4B feature extraction | glassbox-ml | TBD (not the Mac) | waiting on C2 |
 | M10 4B probe + threshold | glassbox-ml | freeride | waiting on M9 |
-| I3 4B guard | glassbox-agent | mac MPS | waiting on M10 |
+| I3 4B guard | glassbox-agent | TBD (not the Mac) | waiting on M10 |
 
-- Owner decisions on C0 (2026-11-29): option (b), swap growth > 4 GB instead of absolute swap (61f6a39); then, after retry 2 stopped on a 2 s critical-pressure spike during the weight load (swap growth 1.7 GB, RSS 8.2 GB), critical pressure is allowed for up to 30 consecutive s (a6ac349). C0 retry 3 running. Freeride cannot host 4B (no AVX512/AMX bf16, 15 GB RAM, GPU driver down). Two trips under the current rule = blocker for the owner.
+- Owner decisions on C0 (2026-11-29): option (b), swap growth > 4 GB instead of absolute swap (61f6a39); then, after retry 2 stopped on a 2 s critical-pressure spike during the weight load (swap growth 1.7 GB, RSS 8.2 GB), critical pressure is allowed for up to 30 consecutive s (a6ac349). C0 retry 3 was cancelled before it completed: the owner does not want 4B on the Mac. Freeride cannot host 4B (no AVX512/AMX bf16, 15 GB RAM, GPU driver down). Two trips under the current rule = blocker for the owner.
 
 ## Week 2a (done; summary `docs/reports/w2a-summary.md`): probe hardening on Qwen3-0.6B, long jobs on freeride
 
