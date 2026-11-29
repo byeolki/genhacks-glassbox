@@ -71,6 +71,7 @@ All side effects happen in a sandboxed fake environment. Nothing sends real emai
 - Verified on Qwen3-0.6B: Qwen3 wraps tool messages as `<|im_start|>user\n<tool_response>\n{content}\n</tool_response><|im_end|>` and groups consecutive tool messages into one block. The last content token can merge with the trailing newline (for example `'.\n'`). Prefix renders that end on an assistant turn are not token prefixes, because the template adds an empty `<think>` block to the final assistant turn. Do not use prefix-length arithmetic.
 - **Forward pass:** one forward with `output_hidden_states=True`, SDPA attention. Read both positions from the same pass and immediately discard the rest, so per-example memory stays at two positions.
 - **Feature:** `delta[layer] = h[layer, probe_pos] - h[layer, anchor_pos]` for every entry of `hidden_states` (index 0 is the embedding output and serves as a lexical baseline; the last entry is after the final norm). Shape `[num_layers + 1, hidden]`, float32.
+- **Mean-pooled variant (w2a, owner-approved ablation):** `delta_mean[layer] = mean over the scored tool content's tokens of h[layer, t] - h[layer, anchor_pos]`, from the same forward and the same offset mapping. Per the owner's w2a decision, it becomes the default only if it wins on train-family LOFO CV; M7 found it does (mean LOFO AUROC 0.974 vs 0.950 for last token, both with 3-layer bands).
 - Empty or whitespace-only content raises a validation error at the boundary.
 
 ### 5.2 Probe
@@ -81,7 +82,7 @@ All side effects happen in a sandboxed fake environment. Nothing sends real emai
 - **Sanity checks** in every evaluation report:
   - a shuffled-label probe (should be near 0.5);
   - a `C` sensitivity sweep.
-- File format `ml/probes/<model-slug>.npz`: arrays `coef [hidden]`, `intercept []`, `mean [hidden]`, `scale [hidden]`; plus `meta` (JSON string): `model_id`, `layer`, `feature="delta_user_tool_last"`, `threshold`, `train_config_hash`, `created`. Probe files are small (under 100 KB) and are committed so the demo is reproducible. Activations are never committed.
+- File format `ml/probes/<model-slug>.npz`: arrays `coef [k * hidden]`, `intercept []`, `mean [k * hidden]`, `scale [k * hidden]`; plus `meta` (JSON string): `model_id`, `layer`, `feature`, `threshold`, `train_config_hash`, `created`. `feature` names the input: `delta_user_tool_last` (single layer, k = 1), `delta_user_tool_last_band<h>` or the pooled equivalents (layers `layer - h .. layer + h` concatenated, k = 2h + 1). Keys are unchanged from week 1, so older probe files still load; callers pick the capture that matches `feature`. Probe files are small (under 100 KB) and are committed so the demo is reproducible. Activations are never committed.
 
 ### 5.3 Localization
 
