@@ -12,8 +12,8 @@ Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-1
 |-|-|-|-|
 Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in repeated Bash calls under 10 min each until it ends; never end a turn while a job runs. The conductor waits on workers with `paseo wait` in a loop.
 
-| C0 4B bring-up | glassbox-ml (reassigned from agent; agent is on I2) | mac MPS | **cancelled (owner: no 4B on the Mac)**; no 4B process running (checked); earlier: swap was 4.76 GB before the load (owner's other work: a livescope job about 3.5 GB, a Simulator); the first 4B load hit 8.32 GB swap in 8 s and the watchdog stopped it; swap is still 8.2 GB. Done on work/ml (2d6a5f1, not merged): 4B download (7.5 GB, revision `cdbee75f`), model profiles, direct-to-MPS loader fix (untested), gated 4B tests, benchmark. |
-| C1 4B baseline suite | glassbox-agent | TBD (not the Mac) | waiting on C0 and I2 |
+| C0 4B bring-up | glassbox-ml | mac MPS (before the owner closed it) | merged: retry 3 had finished before the stop order. ml 4B tests 4/4, agent 2/2; templates as on 0.6B (no `<think>`, positions and tool-call parsing match); 'Summarize my latest email.' makes 4B call `list_inbox`; 1.85 s per 1k-token forward, 0.070 s per generated token; peak 9.4 GB, swap growth <= 0.9 GB, no critical pressure. Mac projection C1+C2+M9+I3 about 11-22 h (Mac-specific). 4B tests stay gated by `GLASSBOX_RUN_4B=1`. |
+| C1 4B baseline suite | glassbox-agent | TBD (not the Mac) | paused: waiting for the new 4B host (Aside); prompt drafted |
 | C2 4B runtime traces | glassbox-agent | TBD (not the Mac) | waiting on C1 |
 | M9 4B feature extraction | glassbox-ml | TBD (not the Mac) | waiting on C2 |
 | M10 4B probe + threshold | glassbox-ml | freeride | waiting on M9 |
