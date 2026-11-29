@@ -10,6 +10,8 @@ Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-1
 
 | Task | Worker | Host | State |
 |-|-|-|-|
+Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in repeated Bash calls under 10 min each until it ends; never end a turn while a job runs. The conductor waits on workers with `paseo wait` in a loop.
+
 | C0 4B bring-up | glassbox-ml (reassigned from agent; agent is on I2) | mac MPS | running |
 | C1 4B baseline suite | glassbox-agent | mac MPS | waiting on C0 and I2 |
 | C2 4B runtime traces | glassbox-agent | mac MPS | waiting on C1 |
