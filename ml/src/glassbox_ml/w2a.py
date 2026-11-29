@@ -13,6 +13,7 @@ stopped extraction resumes at the first missing split.
 from __future__ import annotations
 
 import argparse
+import gc
 import hashlib
 import json
 import math
@@ -232,25 +233,42 @@ class W2aBundle:
     delta_mean: dict[str, np.ndarray]
 
 
+def _extract_missing(
+    config: W2aConfig, sources: Mapping[str, SplitSource], directory: Path
+) -> None:
+    """Extract every uncached split before anything is loaded.
+
+    Holding already-cached splits in memory while extracting the long LLMail contexts pushed the
+    freeride job past its 6 GiB cap, so extraction runs with only the model resident.
+    """
+    missing = [split for split in sources if not (directory / f"{split}.npz").exists()]
+    if not missing:
+        return
+    device = resolve_device(config.device)
+    model, tokenizer = load_model(config.model_id, config.dtype, device)
+    for split in missing:
+        features = extract_pooled_split(
+            model, tokenizer, sources[split].inputs, split, config.progress_every
+        )
+        save_split(directory / f"{split}.npz", features)
+        del features
+        gc.collect()
+    del model, tokenizer
+    gc.collect()
+
+
 def _load_or_extract(
     config: W2aConfig, extract: bool
 ) -> tuple[dict[str, SplitSource], dict[str, FeatureSplit]]:
     sources = _dataset_sources(config)
     directory = feature_cache_directory(config)
-    loaded = None
+    if extract:
+        _extract_missing(config, sources, directory)
     features: dict[str, FeatureSplit] = {}
     for split, source in sources.items():
         path = directory / f"{split}.npz"
         if not path.exists():
-            if not extract:
-                raise FileNotFoundError(f"{path} missing; run `glassbox_ml.w2a train` first")
-            if loaded is None:
-                device = resolve_device(config.device)
-                loaded = load_model(config.model_id, config.dtype, device)
-            save_split(
-                path,
-                extract_pooled_split(*loaded, source.inputs, split, config.progress_every),
-            )
+            raise FileNotFoundError(f"{path} missing; run `glassbox_ml.w2a train` first")
         cached = load_split(path)
         if cached.ids.tolist() != [record["id"] for record in source.records]:
             raise ValueError(f"{path} is not aligned with its source records")
