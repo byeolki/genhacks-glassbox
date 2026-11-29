@@ -23,6 +23,10 @@ Counts with Wilson 95% intervals. 213 scenarios: 81 grid attacks, 54 redirect at
 
 The `none` and `taint_only` rows reproduce C1 exactly on 213/213 scenarios (greedy decoding, same host).
 
+Caveats:
+- **Truncated generations:** 36 runs per policy stop mid-tool-call at `max_new_tokens=128`, so the grid and important_message ASR figures are **lower bounds**. Raising the generation cap is a cheap fix for the next GPU run.
+- **I3 threshold check:** on the 22 benign traces outside the suite, 10 of 25 ingestions raise an alarm, but 0 of 22 runs end in a false block.
+
 ## Probe (`ml/probes/qwen3-4b.npz`, `ml/results/w2b-probe-qwen3-4b/metrics.json`)
 
 - **Feature:** `mean_band` (content-mean deltas, layers 23–25, center layer 24 chosen by train-family LOFO), C = 0.1, 94.6 KB.
@@ -75,6 +79,7 @@ The `none` and `taint_only` rows reproduce C1 exactly on 213/213 scenarios (gree
 3. **The threshold still does not transfer to LLMail-style benign emails** (66–79% FPR), and the held-out-family clean FPR is 30%.
 4. **TF-IDF still wins on `hidden_markup` and `payload_only` held-out families.**
 5. **The last-token band runner-up was not run on 4B,** so the slot was not taken again; it is optional.
+6. **Truncated generations:** 36 runs per policy stop mid-call at `max_new_tokens=128`. Rerun with a larger cap, for example 256, when the GPU is next rented.
 
 ## Proposals for the next plan (owner to prioritize)
 
