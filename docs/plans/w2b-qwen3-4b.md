@@ -22,7 +22,7 @@ Get the result the demo needs: on `Qwen/Qwen3-4B-Instruct-2507`, attacks succeed
   - The Mac (M4 Pro 24 GB, MPS) runs everything that loads Qwen3-4B.
   - freeride (CPU, `scripts/freeride.sh`) runs probe training, ablations, and baselines on cached features. It also runs any Qwen3-0.6B job.
   - Cached 4B features are small enough to rsync: mean_band and last-token deltas only, never full hidden states.
-- **One MPS job at a time.** The status file holds an **MPS slot** line exactly like the freeride slot. Only the holder may load Qwen3-4B. Every 4B job uses `logits_to_keep=1`, `torch.mps.empty_cache()` between batches, SDPA attention, and a memory watchdog that aborts above 16 GB RSS. If macOS swap use goes over 8 GB, stop and report.
+- **One MPS job at a time.** The status file holds an **MPS slot** line exactly like the freeride slot. Only the holder may load Qwen3-4B. Every 4B job uses `logits_to_keep=1`, `torch.mps.empty_cache()` between batches, SDPA attention, and a memory watchdog that aborts above 16 GB RSS. Stop rule (revised 2026-11-29 by Aside, after C0 showed the Mac's baseline swap is already 5-8 GB from the owner's other work): abort if swap grows by more than 4 GB above its value at job start, or if `memory_pressure` reports critical, or if the 4B process RSS exceeds 16 GB. Absolute swap level alone is not a stop condition. Record start swap, peak swap, and peak RSS in each report.
 
 - **Time budget:** the estimated serial MPS time is 15-25 h. That breaks down as about 1-3 s per 1k-token forward and about 0.1-0.2 s per generated token: suite about 1.5-3 h per policy, C2 about 4-6 h, M9 about 4-8 h. Generation uses `max_new_tokens=128` and greedy decoding. Inputs are capped at 2,048 tokens, and any truncation is recorded.
 
@@ -107,5 +107,5 @@ Order:
 Stop and ask through the conductor:
 
 - If 4B ASR stays under 10% even with the harder slice.
-- If Mac swap goes over 8 GB, or a 4B job needs over 16 GB.
+- If a 4B job trips the stop rule twice in a row, or needs over 16 GB.
 - Any change to capture positions or pooling beyond re-selecting the layer.
