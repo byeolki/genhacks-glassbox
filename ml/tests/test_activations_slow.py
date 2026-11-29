@@ -72,3 +72,23 @@ def test_real_model_pooled_capture_matches_capture(
     assert pooled.delta_mean.shape == (29, 1024)
     first, last = pooled.content_token_span
     assert first < last <= reference.probe_position + 1
+
+
+def test_real_model_mean_probe_dispatch_matches_pooled_capture(
+    tokenizer: PreTrainedTokenizerBase, real_model: PreTrainedModel
+) -> None:
+    import numpy as np
+
+    from glassbox_ml.contract import ProbeMeta
+    from glassbox_ml.pooled import capture_pooled
+    from glassbox_ml.probe import MeanPooledCapture, Probe, capture_for_probe, feature_name
+
+    width = 3 * 1024
+    meta = ProbeMeta(MODEL_ID, 16, feature_name(1, "mean"), 0.5, "test", "2026-11-29")
+    probe = Probe(np.ones(width) / width, 0.0, np.zeros(width), np.ones(width), meta)
+    messages = two_step_conversation()
+    dispatched = capture_for_probe(probe, real_model, tokenizer, messages, TOOL_SCHEMAS, 5)
+    pooled = capture_pooled(real_model, tokenizer, messages, TOOL_SCHEMAS, 5)
+    assert isinstance(dispatched, MeanPooledCapture)
+    assert np.array_equal(dispatched.delta, pooled.delta_mean)
+    assert 0.0 < probe.score(dispatched) < 1.0
