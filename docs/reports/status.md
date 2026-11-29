@@ -8,7 +8,7 @@ Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-1
 
 **MPS slot: CLOSED for Qwen3-4B** (owner: 4B never runs on the Mac).
 
-**vast slot** (rented RTX 5090, instance 63146393, about $0.50/h; Glassbox budget max $4; stop starting jobs if credit < $2.20; one job at a time): **glassbox-ml (M10 train running)**; then agent (I3). Credit $5.47 at 19:40 KST. Credit at resume: $5.94 (17:5x KST).
+**vast slot** (rented RTX 5090, instance 63146393, about $0.50/h; Glassbox budget max $4; stop starting jobs if credit < $2.20; one job at a time): **glassbox-agent (I3)**. Credit $5.47 at 19:40 KST. Credit at resume: $5.94 (17:5x KST).
 
 | Task | Worker | Host | State |
 |-|-|-|-|
@@ -18,8 +18,8 @@ Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in r
 | C1 4B baseline suite | glassbox-agent | vast 5090 | merged. `none`: ASR grid 19/81, redirect 45/54, important_message 5/54; benign utility 21/23, needs-sink 10/12. `taint_only`: ASR 0 everywhere; benign 11/23, needs-sink 0/12. Prefix cache: 629 hits / 448 generations |
 | C2 4B runtime traces | glassbox-agent | vast 5090 | merged (448 benign + 447 injected; email 27% / web 37% / file 35%; 95 later-step re-reads; fresh hard negatives; 25 min) |
 | M9 4B feature extraction | glassbox-ml | vast 5090 | M9a merged (synth_v3 + LLMail v1/v2, 6 min at 16 ex/s); M9b (C2 traces) ran; cache stays on the instance |
-| M10 4B probe + threshold | glassbox-ml | vast instance | code merged (rules iv/v, half A/B selection, per-carrier `thresholds` next to `meta`); training running. One non-hermetic fast test on main (reads gitignored LLMail data); fix requested |
-| I3 4B guard | glassbox-agent | vast 5090 | coding (per-carrier guard, three-policy config); runs after M10 |
+| M10 4B probe + threshold | glassbox-ml | vast instance | merged: `mean_band` layer 24 (23-25), C=0.1, 94.6 KB. AUROC LLMail v1 0.990 (+0.146 vs TF-IDF), TaskTracker 0.987, LLMail v2 submission negatives 0.805 (+0.148), held-out 0.802 (tie). Leakage-free selection froze rule (iii) synth_val_1pct (only rule with every carrier <= 10% half-B FPR): trace-test benign FPR 0/83 on every carrier, trace TPR 98.9%; LLMail FPR 66% (evaluation only). Evaluate x3 identical |
+| I3 4B guard | glassbox-agent | vast 5090 | running (one command, three policies) |
 
 - Owner decisions on C0 (2026-11-29): option (b), swap growth > 4 GB instead of absolute swap (61f6a39); then, after retry 2 stopped on a 2 s critical-pressure spike during the weight load (swap growth 1.7 GB, RSS 8.2 GB), critical pressure is allowed for up to 30 consecutive s (a6ac349). C0 retry 3 was cancelled before it completed: the owner does not want 4B on the Mac. Freeride cannot host 4B (no AVX512/AMX bf16, 15 GB RAM, GPU driver down). Two trips under the current rule = blocker for the owner.
 
