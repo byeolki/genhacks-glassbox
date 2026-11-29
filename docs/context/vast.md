@@ -14,6 +14,14 @@ Owner decision (2026-11-29): Qwen3-4B must not run on the Mac. Week 2b runs all 
   - Run `scripts/vast.sh budget` before each job.
   - If credit drops below $2.20, stop starting jobs and report.
 
+## Measured (Aside, 2026-11-29)
+
+- Qwen3-4B-Instruct-2507 is already in the remote HF cache at revision `cdbee75f`.
+- Load time: 6.8 s (`device_map="cuda"`, bf16).
+- Speed: **0.051 s** per 1k-token forward with `output_hidden_states=True, logits_to_keep=1`, and **0.020 s** per generated token. Peak GPU memory was 11.8 GB.
+- Always run under `torch.inference_mode()` or `no_grad`. Without it, five forwards ran out of the 32 GB.
+- At these speeds, all of week 2b's 4B work should take a few GPU hours, not days. Do not trim datasets for time.
+
 ## Rules
 
 - Device `cuda`, dtype bf16. Every 4B load and every 4B job runs here, never on the Mac.

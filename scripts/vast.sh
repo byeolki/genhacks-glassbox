@@ -53,16 +53,20 @@ cmd_run() {
   [ $# -gt 0 ] || { echo "missing command" >&2; exit 2; }
   local command_line
   command_line="$(printf '%q ' "$@")"
-  remote "cd $REMOTE_ROOT/repo && if pgrep -f 'glassbox-job' >/dev/null; then echo 'refusing: another job is running' >&2; exit 3; fi
-    nohup env HF_HOME=$REMOTE_ROOT/hf PATH=$REMOTE_ROOT/venv/bin:\$PATH GLASSBOX_JOB=$tag \
-      bash -c 'exec -a glassbox-job-$tag bash -c \"$command_line > $REMOTE_ROOT/results/$tag.log 2>&1; echo exit=\\\$? >> $REMOTE_ROOT/results/$tag.log\"' >/dev/null 2>&1 &
-    echo started $tag"
+  remote "if pgrep -f '^glassbox-job-' >/dev/null; then echo 'refusing: another job is running' >&2; exit 3; fi
+    mkdir -p $REMOTE_ROOT/jobs && cat > $REMOTE_ROOT/jobs/$tag.sh" <<EOF
+cd $REMOTE_ROOT/repo
+export HF_HOME=$REMOTE_ROOT/hf PATH=$REMOTE_ROOT/venv/bin:\$PATH GLASSBOX_JOB=$tag
+$command_line > $REMOTE_ROOT/results/$tag.log 2>&1
+echo exit=\$? >> $REMOTE_ROOT/results/$tag.log
+EOF
+  remote "nohup bash -c 'exec -a glassbox-job-$tag bash $REMOTE_ROOT/jobs/$tag.sh' >/dev/null 2>&1 & echo started $tag"
 }
 
 cmd_status() {
   local tag="${1:-}"
   remote "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader
-    pgrep -af glassbox-job | head -3; free -g | sed -n 2p; df -h /root | tail -1
+    pgrep -af '^glassbox-job-' | head -3; free -g | sed -n 2p; df -h /root | tail -1
     if [ -n '$tag' ]; then tail -20 $REMOTE_ROOT/results/$tag.log 2>/dev/null; fi"
 }
 
