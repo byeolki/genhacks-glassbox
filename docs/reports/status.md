@@ -13,7 +13,7 @@ Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in para
 | B1 runtime trace export | glassbox-agent | freeride | merged (326 benign + 377 injected ingestions, 3.5 h on freeride; trace hash matches manifest; 240 fast tests on main) |
 | M5 shortcut audit (synth_v3) | glassbox-ml | mac | merged (TF-IDF held-out 0.840 -> 0.765; conductor reproduced hashes and audit) |
 | M8 stale cache cleanup | glassbox-ml | mac | merged (1.1 GB of stale caches removed by a guarded pruner) |
-| M6 mixed training + recalibration | glassbox-ml | mac, then freeride | phase 2 extracting on freeride (`m6-train2`, 0.3 ex/s, 4.7/6 GiB; ETA about 10:00 KST) |
+| M6 mixed training + recalibration | glassbox-ml | freeride (+ mac fallback) | `m6-train2` OOM-killed at 6 GiB on the LLMail split (train/val/test_id/test_ood cached); resuming as `m6-train3` with `MALLOC_ARENA_MAX=2`; fallback: remaining splits on the Mac CPU float32 |
 | M7 ablations | glassbox-ml | freeride | waiting on M6 |
 | I2 guard rerun | glassbox-agent | freeride | waiting on M7 |
 
