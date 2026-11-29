@@ -7,7 +7,7 @@ import json
 import sys
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -25,7 +25,7 @@ from glassbox_ml.pooled import capture_pooled
 CAPTURE_SOURCES: tuple[Path, ...] = tuple(
     Path(module.__file__) for module in (activations, contract, schema) if module.__file__
 )
-TORCH_DTYPES: dict[str, torch.dtype] = {"float32": torch.float32}
+TORCH_DTYPES: dict[str, torch.dtype] = {"float32": torch.float32, "bfloat16": torch.bfloat16}
 
 
 @dataclass(frozen=True)
@@ -100,19 +100,44 @@ def load_split(path: Path) -> FeatureSplit:
 def resolve_device(requested: str) -> torch.device:
     if requested != "auto":
         return torch.device(requested)
+    if torch.cuda.is_available():
+        return torch.device("cuda")
     return torch.device("mps" if torch.backends.mps.is_available() else "cpu")
 
 
 def load_model(
-    model_id: str, dtype: str, device: torch.device
+    model_id: str, dtype: str, device: torch.device, revision: str | None = None
 ) -> tuple[PreTrainedModel, CaptureTokenizer]:
     if dtype not in TORCH_DTYPES:
         raise ValueError(f"unsupported dtype {dtype!r}; expected one of {sorted(TORCH_DTYPES)}")
-    tokenizer = AutoTokenizer.from_pretrained(model_id)
+    tokenizer = AutoTokenizer.from_pretrained(model_id, revision=revision)
     model = AutoModelForCausalLM.from_pretrained(
-        model_id, dtype=TORCH_DTYPES[dtype], attn_implementation="sdpa"
+        model_id,
+        revision=revision,
+        dtype=TORCH_DTYPES[dtype],
+        attn_implementation="sdpa",
+        device_map=str(device),
     )
-    return model.to(device).eval(), tokenizer
+    return model.eval(), tokenizer
+
+
+def release_device_cache(model: PreTrainedModel) -> None:
+    # The MPS allocator keeps a cached block per sequence length; varying lengths grew the
+    # process past 24 GB and into swap without this. CUDA is cleared the same way.
+    if model.device.type == "mps":
+        torch.mps.empty_cache()
+    if model.device.type == "cuda":
+        torch.cuda.empty_cache()
+
+
+def to_storage(features: FeatureSplit) -> tuple[FeatureSplit, str]:
+    """float16 copies for disk, or float32 when the cast would create inf or nan."""
+    arrays = [features.delta] + ([features.delta_mean] if features.delta_mean is not None else [])
+    halves = [array.astype(np.float16) for array in arrays]
+    if not all(np.isfinite(half).all() for half in halves):
+        return features, "float32"
+    delta_mean = halves[1] if features.delta_mean is not None else None
+    return replace(features, delta=halves[0], delta_mean=delta_mean), "float16"
 
 
 def _extract(
@@ -135,10 +160,7 @@ def _extract(
         if delta_mean is not None:
             means.append(delta_mean)
         num_tokens.append(token_count)
-        if model.device.type == "mps":
-            # The MPS allocator keeps a cached block per sequence length; varying lengths grew
-            # the process past 24 GB and into swap without this.
-            torch.mps.empty_cache()
+        release_device_cache(model)
         if index % progress_every == 0 or index == len(inputs):
             elapsed = time.monotonic() - started
             rate = index / elapsed

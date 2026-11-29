@@ -1,0 +1,54 @@
+{
+  "experiment": "w2b-probe-qwen3-4b",
+  "seed": 20261129,
+  "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+  "dtype": "bfloat16",
+  "device": "cuda",
+  "datasets": {
+    "synthetic": "data/interim/synth_v3.jsonl",
+    "external": "data/interim/llmail_external_v1.jsonl",
+    "traces": "agent/results/w2b-traces-qwen3-4b/traces.jsonl",
+    "external_v2": "data/interim/llmail_external_v2.jsonl"
+  },
+  "w1_probe_path": "ml/probes/qwen3-0.6b.npz",
+  "cache_dir": "activations",
+  "probe_path": "ml/probes/qwen3-4b.npz",
+  "results_dir": "ml/results/w2b-probe-qwen3-4b",
+  "c_grid": [
+    0.001,
+    0.01,
+    0.1,
+    1.0,
+    10.0
+  ],
+  "max_iter": 5000,
+  "target_fpr": 0.01,
+  "n_jobs": 4,
+  "bootstrap_samples": 1000,
+  "length_c": 1.0,
+  "progress_every": 200,
+  "trace_fractions": {
+    "trace_train": 0.5,
+    "trace_val": 0.1,
+    "trace_calibration": 0.2,
+    "trace_test": 0.2
+  },
+  "limit_per_split": null,
+  "tfidf": {
+    "word_ngrams": [
+      1,
+      2
+    ],
+    "char_ngrams": [
+      3,
+      5
+    ],
+    "max_features": 50000
+  },
+  "threshold_rule": "calibration_val_5pct",
+  "band_halfwidth": 1,
+  "pooling": "mean",
+  "model_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+  "max_input_tokens": 2048,
+  "cache_layout": "per_dataset"
+}

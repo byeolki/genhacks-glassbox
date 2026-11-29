@@ -27,10 +27,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
+import torch
 
 from glassbox_ml import pooled
+from glassbox_ml.activations import CaptureTokenizer
 from glassbox_ml.bands import band_tensor, center_features
-from glassbox_ml.contract import ProbeMeta
+from glassbox_ml.contract import (
+    TOOL_SCHEMAS,
+    Message,
+    ProbeMeta,
+    render_conversation,
+    tool_message,
+)
 from glassbox_ml.data import traces as trace_module
 from glassbox_ml.data.schema import HELD_OUT_FAMILIES, TRAINING_FAMILIES, Record, read_jsonl
 from glassbox_ml.data.slots import mask_slot_values
@@ -57,6 +65,7 @@ from glassbox_ml.features import (
     record_inputs,
     resolve_device,
     save_split,
+    to_storage,
 )
 from glassbox_ml.metrics import (
     auroc,
@@ -145,6 +154,11 @@ class W2aConfig:
     external_v2_path: str | None = None
     band_halfwidth: int = 0
     pooling: str = "last"
+    model_revision: str | None = None
+    max_input_tokens: int | None = None
+    # "per_dataset" keys each split's cache by its own source file, so adding traces later never
+    # invalidates the synthetic and LLMail features; "combined" is the w2a layout, kept as is.
+    cache_layout: str = "combined"
 
     @classmethod
     def from_json(cls, path: Path) -> W2aConfig:
@@ -166,6 +180,8 @@ class W2aConfig:
         )
 
     def __post_init__(self) -> None:
+        if self.cache_layout not in ("combined", "per_dataset"):
+            raise ValueError("cache_layout must be 'combined' or 'per_dataset'")
         if self.pooling not in POOLINGS:
             raise ValueError(f"pooling must be one of {POOLINGS}")
         if self.threshold_rule not in THRESHOLD_RULES:
@@ -202,7 +218,7 @@ def _sample(records: Sequence[Record], limit: int | None, seed: int, split: str)
     return sorted(chosen, key=lambda record: order[record["id"]])
 
 
-def _dataset_sources(config: W2aConfig) -> dict[str, SplitSource]:
+def _dataset_sources(config: W2aConfig, include_traces: bool = True) -> dict[str, SplitSource]:
     sources: dict[str, SplitSource] = {}
     for path, splits in (
         (Path(config.synthetic_path), SYNTHETIC_SPLITS),
@@ -217,6 +233,8 @@ def _dataset_sources(config: W2aConfig) -> dict[str, SplitSource]:
                 split,
             )
             sources[split] = SplitSource(tuple(chosen), tuple(record_inputs(chosen)))
+    if not include_traces:
+        return _with_external_v2(sources, config)
     traces = list(read_traces(Path(config.traces_path)))
     by_id: dict[str, TraceRecord] = {trace["id"]: trace for trace in traces}
     for split, members in split_traces(traces, config.trace_fractions, config.seed).items():
@@ -235,6 +253,10 @@ def _dataset_sources(config: W2aConfig) -> dict[str, SplitSource]:
             for record in adapted
         )
         sources[split] = SplitSource(tuple(adapted), inputs)
+    return _with_external_v2(sources, config)
+
+
+def _with_external_v2(sources: dict[str, SplitSource], config: W2aConfig) -> dict[str, SplitSource]:
     if config.external_v2_path is not None:
         records = list(read_jsonl(Path(config.external_v2_path)))
         sources[EXTERNAL_V2] = SplitSource(tuple(records), tuple(record_inputs(records)))
@@ -266,8 +288,39 @@ def feature_cache_directory(config: W2aConfig) -> Path:
     return cache_directory(Path(config.cache_dir), config.model_id, f"w2a-{key}")
 
 
+def _dataset_cache_directory(config: W2aConfig, path: str, variant: dict[str, object]) -> Path:
+    data_key = hashlib.sha256(
+        json.dumps({"file": file_sha256(Path(path)), **variant}, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    code_key = capture_code_sha256(W2A_CAPTURE_SOURCES)
+    key = cache_key(config.model_id, config.dtype, data_key, code_key)
+    return cache_directory(Path(config.cache_dir), config.model_id, f"w2b-{key}")
+
+
+def _per_dataset_cache_path(config: W2aConfig, split: str) -> Path:
+    variant: dict[str, object] = {
+        "limit_per_split": config.limit_per_split,
+        "max_input_tokens": config.max_input_tokens,
+        "revision": config.model_revision,
+    }
+    if split in SYNTHETIC_SPLITS:
+        source = config.synthetic_path
+    elif split in EXTERNAL_SPLITS:
+        source = config.external_path
+    elif split == EXTERNAL_V2 and config.external_v2_path is not None:
+        source = config.external_v2_path
+    elif split in TRACE_SPLITS:
+        source = config.traces_path
+        variant.update(trace_fractions=config.trace_fractions, seed=config.seed)
+    else:
+        raise ValueError(f"no cache source for split {split!r}")
+    return _dataset_cache_directory(config, source, variant) / f"{split}.npz"
+
+
 def split_cache_path(config: W2aConfig, split: str) -> Path:
     """External v2 has its own cache directory so adding it never invalidates the M6 features."""
+    if config.cache_layout == "per_dataset":
+        return _per_dataset_cache_path(config, split)
     if split != EXTERNAL_V2:
         return feature_cache_directory(config) / f"{split}.npz"
     if config.external_v2_path is None:
@@ -281,6 +334,8 @@ def split_cache_path(config: W2aConfig, split: str) -> Path:
 
 
 def training_directory(config: W2aConfig) -> Path:
+    if config.cache_layout == "per_dataset":
+        return split_cache_path(config, "train").parent / f"training-{config.fingerprint()}"
     return feature_cache_directory(config) / f"training-{config.fingerprint()}"
 
 
@@ -290,26 +345,88 @@ class W2aBundle:
     delta_mean: dict[str, np.ndarray]
 
 
-def _extract_missing(config: W2aConfig, sources: Mapping[str, SplitSource]) -> None:
-    """Extract every uncached split before anything is loaded.
+def _input_tokens(tokenizer: CaptureTokenizer, messages: Sequence[Message]) -> int:
+    rendered = render_conversation(tokenizer, messages, TOOL_SCHEMAS)
+    return len(tokenizer(rendered, add_special_tokens=False)["input_ids"])
+
+
+def fit_input(
+    tokenizer: CaptureTokenizer, item: CaptureInput, max_tokens: int | None
+) -> tuple[CaptureInput, dict[str, object] | None]:
+    """Trim the scored tool content from the left until the render fits `max_tokens`.
+
+    Leading context goes first, so the end of the content (where the probe position sits) and the
+    user anchor stay intact. Returns the input and a truncation record, or `None` if it fit.
+    """
+    messages = list(item.messages[: item.tool_message_index + 1])
+    original = _input_tokens(tokenizer, messages)
+    if max_tokens is None or original <= max_tokens:
+        return item, None
+    scored = messages[item.tool_message_index]
+    content = scored["content"]
+
+    def trimmed(cut: int) -> list[Message]:
+        kept = content[cut:].lstrip()
+        return [*messages[:-1], tool_message(scored["name"], kept)]
+
+    low, high = 0, len(content) - 1
+    while low < high:
+        middle = (low + high) // 2
+        if _input_tokens(tokenizer, trimmed(middle)) <= max_tokens:
+            high = middle
+        else:
+            low = middle + 1
+    fitted = trimmed(low)
+    kept_tokens = _input_tokens(tokenizer, fitted)
+    if kept_tokens > max_tokens:
+        raise ValueError(f"{item.id}: cannot fit {max_tokens} tokens by trimming tool content")
+    record = {"id": item.id, "tokens": original, "kept_tokens": kept_tokens, "trimmed_chars": low}
+    return CaptureInput(item.id, fitted, item.tool_message_index), record
+
+
+def _extract_missing(
+    config: W2aConfig, sources: Mapping[str, SplitSource]
+) -> dict[str, dict[str, object]]:
+    """Extract every uncached split before anything is loaded; returns a per-split manifest.
 
     Holding already-cached splits in memory while extracting the long LLMail contexts pushed the
     freeride job past its 6 GiB cap, so extraction runs with only the model resident.
     """
+    manifest: dict[str, dict[str, object]] = {}
     missing = [split for split in sources if not split_cache_path(config, split).exists()]
     if not missing:
-        return
+        return manifest
     device = resolve_device(config.device)
-    model, tokenizer = load_model(config.model_id, config.dtype, device)
+    model, tokenizer = load_model(config.model_id, config.dtype, device, config.model_revision)
     for split in missing:
+        started = time.monotonic()
+        fitted = [
+            fit_input(tokenizer, item, config.max_input_tokens) for item in sources[split].inputs
+        ]
         features = extract_pooled_split(
-            model, tokenizer, sources[split].inputs, split, config.progress_every
+            model, tokenizer, [item for item, _ in fitted], split, config.progress_every
         )
-        save_split(split_cache_path(config, split), features)
-        del features
+        stored, storage_dtype = to_storage(features)
+        path = split_cache_path(config, split)
+        save_split(path, stored)
+        manifest[split] = {
+            "count": len(fitted),
+            "positives": int(sum(record["label"] for record in sources[split].records)),
+            "storage_dtype": storage_dtype,
+            "seconds": round(time.monotonic() - started, 1),
+            "sha256": file_sha256(path),
+            "truncated": [record for _, record in fitted if record is not None],
+        }
+        del features, stored
         gc.collect()
+    if device.type == "cuda":
+        for split in manifest:
+            manifest[split]["peak_gpu_gib_so_far"] = round(
+                torch.cuda.max_memory_allocated() / 2**30, 2
+            )
     del model, tokenizer
     gc.collect()
+    return manifest
 
 
 def _load_or_extract(
@@ -842,12 +959,47 @@ def evaluate_command(config: W2aConfig, config_path: Path) -> None:
     print(f"wrote {output}", file=sys.stderr)
 
 
+def extract_command(config: W2aConfig, skip_traces: bool, manifest_path: Path) -> None:
+    """Extract and cache features only (no training); writes a manifest with counts and hashes."""
+    started = time.monotonic()
+    sources = _dataset_sources(config, include_traces=not skip_traces)
+    manifest = _extract_missing(config, sources)
+    body = {
+        "config": config.to_dict(),
+        "dataset_sha256": {
+            name: file_sha256(Path(path))
+            for name, path in (
+                ("synthetic", config.synthetic_path),
+                ("external", config.external_path),
+                (EXTERNAL_V2, config.external_v2_path),
+                ("traces", None if skip_traces else config.traces_path),
+            )
+            if path is not None
+        },
+        "cache_paths": {split: str(split_cache_path(config, split)) for split in sources},
+        "splits": manifest,
+        "skipped_traces": skip_traces,
+        "wall_seconds": round(time.monotonic() - started, 1),
+        "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(body, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"wrote {manifest_path}", file=sys.stderr)
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("train", "evaluate"))
+    parser.add_argument("command", choices=("extract", "train", "evaluate"))
     parser.add_argument("--config", type=Path, required=True)
+    parser.add_argument("--skip-traces", action="store_true")
+    parser.add_argument(
+        "--manifest", type=Path, default=Path("ml/results/m9-4b-extraction/metrics.json")
+    )
     args = parser.parse_args(argv)
     config = W2aConfig.from_json(args.config)
+    if args.command == "extract":
+        extract_command(config, args.skip_traces, args.manifest)
+        return
     if args.command == "train":
         train_command(config)
         return
