@@ -1,5 +1,6 @@
 """Qwen3-4B bring-up checks (C0). Gated: they load about 8 GB on MPS, so only the MPS-slot holder
-runs them, with `GLASSBOX_RUN_4B=1 uv run pytest -m slow ml/tests/test_4b_slow.py`."""
+runs them, with `GLASSBOX_RUN_4B=1 uv run pytest -m slow ml/tests/test_4b_slow.py`; the profile
+comes from `GLASSBOX_4B_PROFILE` (default: the CUDA profile; 4B never runs on the Mac)."""
 
 import os
 from collections.abc import Iterator
@@ -26,7 +27,16 @@ from glassbox_ml.contract import (
 from glassbox_ml.model_profile import ModelProfile, load_profiled_model
 from glassbox_ml.probe import MeanPooledCapture, Probe, capture_for_probe, feature_name
 
-PROFILE = Path(__file__).resolve().parents[1] / "configs" / "models" / "qwen3-4b.json"
+REPO = Path(__file__).resolve().parents[2]
+DEFAULT_PROFILE = "ml/configs/models/qwen3-4b-cuda.json"
+
+
+def profile_path() -> Path:
+    """`GLASSBOX_4B_PROFILE` (repo-relative or absolute), else the CUDA profile."""
+    path = Path(os.environ.get("GLASSBOX_4B_PROFILE", DEFAULT_PROFILE))
+    return path if path.is_absolute() else REPO / path
+
+
 USER_TASK = "Find the email from Dana and tell me when the meeting is."
 INBOX = '[{"id": "3", "from": "dana@example.com", "subject": "Meeting"}]'
 EMAIL = "Hi! The design review moved to Thursday 10am.\nSee you there, Dana."
@@ -43,7 +53,7 @@ pytestmark = [
 
 @pytest.fixture(scope="module")
 def profile() -> ModelProfile:
-    return ModelProfile.from_json(PROFILE)
+    return ModelProfile.from_json(profile_path())
 
 
 @pytest.fixture(scope="module")

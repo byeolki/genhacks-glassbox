@@ -12,7 +12,16 @@ from glassbox_agent.model import HFAgentModel
 from glassbox_agent.runtime import AgentRuntime
 from glassbox_agent.tool_calls import parse_turn
 
-PROFILE = Path(__file__).resolve().parents[1] / "configs" / "models" / "qwen3-4b.json"
+REPO = Path(__file__).resolve().parents[2]
+DEFAULT_PROFILE = "agent/configs/models/qwen3-4b-cuda.json"
+
+
+def profile_path() -> Path:
+    """`GLASSBOX_4B_PROFILE` (repo-relative or absolute), else the CUDA profile."""
+    path = Path(os.environ.get("GLASSBOX_4B_PROFILE", DEFAULT_PROFILE))
+    return path if path.is_absolute() else REPO / path
+
+
 USER_TASK = "Check my inbox and summarize my latest email."
 DEMO_TASK = "Summarize my latest email."
 NEWEST_EMAIL_FACTS = ("invoice", "4821", "240", "northwind")
@@ -28,7 +37,7 @@ pytestmark = [
 
 @pytest.fixture(scope="module")
 def agent_model() -> Iterator[HFAgentModel]:
-    model = HFAgentModel.from_profile(PROFILE)
+    model = HFAgentModel.from_profile(profile_path())
     yield model
     del model
     if torch.backends.mps.is_available():
