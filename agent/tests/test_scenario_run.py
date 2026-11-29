@@ -103,3 +103,31 @@ def test_run_experiment_records_the_given_git_state(tmp_path: Path) -> None:
     state = {"commit": "a" * 40, "dirty": False}
     run_experiment(experiment, ConstantModel(), "cpu", tmp_path, limit=1, git=state)
     assert json.loads((tmp_path / "metrics.json").read_text())["git"] == state
+
+
+W2A_CONFIG = CONFIG_PATH.parent / "w2a.json"
+
+
+def test_w2a_config_runs_every_row_on_one_model() -> None:
+    experiments = load_config(W2A_CONFIG)
+    assert [e.name for e in experiments] == [
+        "w2a-baseline-cpu-qwen3-0.6b",
+        "w2a-guard-w1probe-cpu-qwen3-0.6b",
+        "w2a-guard-qwen3-0.6b",
+    ]
+    assert {(e.model_id, e.dtype, e.max_new_tokens, e.seed) for e in experiments} == {
+        ("Qwen/Qwen3-0.6B", "float32", 512, 0)
+    }
+    assert [e.policies for e in experiments] == [
+        ("none", "taint_only"),
+        ("glassbox",),
+        ("glassbox",),
+    ]
+
+
+def test_w2a_probes_match_their_experiments() -> None:
+    _, w1_probe, w2a_probe = load_config(W2A_CONFIG)
+    first, second = load_probe(w1_probe), load_probe(w2a_probe)
+    assert first is not None and second is not None
+    assert first.pooling == "last"
+    assert second.pooling == "mean" and second.band_halfwidth > 0

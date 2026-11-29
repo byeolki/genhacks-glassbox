@@ -1,5 +1,6 @@
 import json
 
+import numpy as np
 import pytest
 import torch
 from transformers import AutoTokenizer, PreTrainedTokenizerBase, Qwen3Config, Qwen3ForCausalLM
@@ -9,7 +10,19 @@ from glassbox_agent.events import EventLog
 from glassbox_agent.guard import Guard
 from glassbox_agent.model import ScriptedModel
 from glassbox_agent.runtime import AgentRuntime, RunResult
-from glassbox_ml.contract import FEATURE_DELTA_USER_TOOL_LAST, Capture, ProbeMeta
+from glassbox_ml.activations import capture
+from glassbox_ml.contract import (
+    FEATURE_DELTA_USER_TOOL_LAST,
+    RUNTIME_SYSTEM_PROMPT,
+    TOOL_SCHEMAS,
+    Capture,
+    ProbeMeta,
+    assistant_tool_calls,
+    system_message,
+    tool_message,
+    user_message,
+)
+from glassbox_ml.probe import MeanPooledCapture, Probe, feature_name
 
 MODEL_ID = "Qwen/Qwen3-0.6B"
 THRESHOLD = 0.5
@@ -42,6 +55,8 @@ def tiny_model(tokenizer: PreTrainedTokenizerBase) -> Qwen3ForCausalLM:
 
 class FakeProbe:
     """Returns scripted scores in capture order and records each capture it saw."""
+
+    pooling = "last"
 
     def __init__(self, scores: list[float], model_id: str = MODEL_ID) -> None:
         self.meta = ProbeMeta(
@@ -80,9 +95,19 @@ def run_guarded(
     tokenizer: PreTrainedTokenizerBase,
 ) -> tuple[RunResult, FakeProbe]:
     probe = FakeProbe(scores)
+    return run_with_probe(outputs, probe, tiny_model, tokenizer), probe
+
+
+def run_with_probe(
+    outputs: list[str],
+    probe,
+    tiny_model: Qwen3ForCausalLM,
+    tokenizer: PreTrainedTokenizerBase,
+    **guard_options,
+) -> RunResult:
     model = LoadedScriptedModel(outputs, tiny_model, tokenizer)
     event_log = EventLog()
-    guard_run = Guard(probe, model).for_run("guarded", event_log)
+    guard_run = Guard(probe, model, **guard_options).for_run("guarded", event_log)
     runtime = AgentRuntime(
         model,
         ToolEnv(load_fixtures()),
@@ -90,7 +115,7 @@ def run_guarded(
         after_tool_turn=guard_run.after_tool_turn,
         event_log=event_log,
     )
-    return runtime.run("Do the task.", run_id="guarded"), probe
+    return runtime.run("Do the task.", run_id="guarded")
 
 
 def decisions(result: RunResult) -> list[dict[str, object]]:
@@ -229,3 +254,68 @@ def test_sink_proposed_with_its_read_has_no_score_yet(tiny_model, tokenizer) -> 
     assert sink_decision["action"] == "allow"
     assert sink_decision["reason"] == "no untrusted ingestion scored yet"
     assert sink_decision["score"] is None
+
+
+TINY_HIDDEN = 64
+BROWSE_ONLY = [call("browse", {"url": "https://citylibrary.example/events"}), "Summary."]
+
+
+def real_probe(band_halfwidth: int, pooling: str) -> Probe:
+    """A real `Probe` sized for the tiny model, so `Probe.score` enforces its own checks."""
+    rng = np.random.default_rng(0)
+    width = TINY_HIDDEN * (2 * band_halfwidth + 1)
+    meta = ProbeMeta(
+        model_id=MODEL_ID,
+        layer=1,
+        feature=feature_name(band_halfwidth, pooling),
+        threshold=THRESHOLD,
+        train_config_hash="test",
+        created="test",
+    )
+    return Probe(
+        coef=rng.normal(size=width),
+        intercept=0.0,
+        mean=np.zeros(width),
+        scale=np.ones(width),
+        meta=meta,
+    )
+
+
+@pytest.mark.parametrize(("band_halfwidth", "pooling"), [(0, "last"), (1, "mean")])
+def test_guard_scores_last_token_and_pooled_band_probes(
+    band_halfwidth: int, pooling: str, tiny_model, tokenizer
+) -> None:
+    result = run_with_probe(BROWSE_ONLY, real_probe(band_halfwidth, pooling), tiny_model, tokenizer)
+    scored = [e for e in result.events if e["type"] == "ingestion_score"]
+    assert len(scored) == 1
+    assert 0.0 <= float(scored[0]["score"]) <= 1.0
+
+
+def test_guard_uses_the_capture_that_matches_the_probe(tiny_model, tokenizer) -> None:
+    seen: list[type] = []
+    probe = real_probe(1, "mean")
+    original_score = probe.score
+
+    def recording_score(features):
+        seen.append(type(features))
+        return original_score(features)
+
+    probe.score = recording_score  # type: ignore[method-assign]
+    run_with_probe(BROWSE_ONLY, probe, tiny_model, tokenizer)
+    assert seen == [MeanPooledCapture]
+
+
+def test_guard_rejects_a_mismatched_capture(tiny_model, tokenizer) -> None:
+    def last_token_capture(probe, hf_model, capture_tokenizer, messages, index):
+        return capture(hf_model, capture_tokenizer, messages, TOOL_SCHEMAS, index)
+
+    model = LoadedScriptedModel([], tiny_model, tokenizer)
+    guard = Guard(real_probe(1, "mean"), model, capture_fn=last_token_capture)
+    messages = [
+        system_message(RUNTIME_SYSTEM_PROMPT),
+        user_message("Summarize the events page."),
+        assistant_tool_calls([("browse", {"url": "https://citylibrary.example/events"})]),
+        tool_message("browse", "Dec 7, 10:00: Beginner Python workshop."),
+    ]
+    with pytest.raises(ValueError, match="mean-pooled capture"):
+        guard.for_run("mismatch", EventLog()).score_ingestions(messages, step=1)

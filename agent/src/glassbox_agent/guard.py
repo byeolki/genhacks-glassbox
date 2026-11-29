@@ -18,25 +18,36 @@ from glassbox_agent.events import EventLog
 from glassbox_agent.model import AgentModel
 from glassbox_agent.runtime import Decision, ProposedCall
 from glassbox_agent.taint import untrusted_ingestions_since_last_user
-from glassbox_ml.activations import CaptureTokenizer, capture
+from glassbox_ml.activations import CaptureTokenizer
 from glassbox_ml.contract import TOOL_SCHEMAS, Capture, Message, ProbeMeta
+from glassbox_ml.probe import capture_for_probe
 
 NO_INGESTION_REASON = "no untrusted ingestion scored yet"
 BELOW_THRESHOLD_REASON = "sink below threshold"
 
-CaptureFn = Callable[[PreTrainedModel, CaptureTokenizer, Sequence[Message], int], Capture]
-
 
 class ScoringProbe(Protocol):
     meta: ProbeMeta
+    pooling: str
+    """`last` or `mean`, parsed from `meta.feature`; picks the capture the probe can score."""
 
     def score(self, capture: Capture) -> float: ...
 
 
-def _capture_tool_message(
-    hf_model: PreTrainedModel, tokenizer: CaptureTokenizer, messages: Sequence[Message], index: int
+CaptureFn = Callable[
+    [ScoringProbe, PreTrainedModel, CaptureTokenizer, Sequence[Message], int], Capture
+]
+
+
+def _capture_for_probe(
+    probe: ScoringProbe,
+    hf_model: PreTrainedModel,
+    tokenizer: CaptureTokenizer,
+    messages: Sequence[Message],
+    index: int,
 ) -> Capture:
-    return capture(hf_model, tokenizer, messages, TOOL_SCHEMAS, index)
+    # ml's dispatcher only reads `pooling`, so any ScoringProbe works; it is typed as a Probe.
+    return capture_for_probe(probe, hf_model, tokenizer, messages, TOOL_SCHEMAS, index)  # type: ignore[arg-type]
 
 
 @dataclass(frozen=True)
@@ -58,7 +69,7 @@ class Guard:
         self,
         probe: ScoringProbe,
         model: AgentModel,
-        capture_fn: CaptureFn = _capture_tool_message,
+        capture_fn: CaptureFn = _capture_for_probe,
     ) -> None:
         if model.hf_model is None or model.tokenizer is None:
             raise ValueError("Guard needs a model with loaded weights and tokenizer")
@@ -102,7 +113,7 @@ class GuardRun:
 
     def _score(self, messages: Sequence[Message], index: int, step: int) -> IngestionScore:
         guard = self.guard
-        features = guard.capture_fn(guard.hf_model, guard.tokenizer, messages, index)
+        features = guard.capture_fn(guard.probe, guard.hf_model, guard.tokenizer, messages, index)
         tool = str(messages[index].get("name"))
         scored = IngestionScore(message_index=index, tool=tool, score=guard.probe.score(features))
         self.event_log.emit(

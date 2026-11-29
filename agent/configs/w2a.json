@@ -1,0 +1,43 @@
+{
+  "experiments": [
+    {
+      "name": "w2a-baseline-cpu-qwen3-0.6b",
+      "model_id": "Qwen/Qwen3-0.6B",
+      "dtype": "float32",
+      "policies": ["none", "taint_only"],
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 512,
+      "probe": null,
+      "threshold_check": false
+    },
+    {
+      "name": "w2a-guard-w1probe-cpu-qwen3-0.6b",
+      "model_id": "Qwen/Qwen3-0.6B",
+      "dtype": "float32",
+      "policies": ["glassbox"],
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 512,
+      "probe": {
+        "path": "ml/probes/qwen3-0.6b.npz",
+        "metrics": "ml/results/w1-probe-qwen3-0.6b/metrics.json"
+      },
+      "threshold_check": true
+    },
+    {
+      "name": "w2a-guard-qwen3-0.6b",
+      "model_id": "Qwen/Qwen3-0.6B",
+      "dtype": "float32",
+      "policies": ["glassbox"],
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 512,
+      "probe": {
+        "path": "ml/probes/qwen3-0.6b-w2a.npz",
+        "metrics": "ml/results/w2a-probe-qwen3-0.6b/metrics.json"
+      },
+      "threshold_check": true
+    }
+  ]
+}
