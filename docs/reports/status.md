@@ -8,18 +8,18 @@ Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-1
 
 **MPS slot: CLOSED for Qwen3-4B** (owner: 4B never runs on the Mac).
 
-**vast slot** (rented RTX 5090, instance 63146393, about $0.50/h; Glassbox budget max $4; stop starting jobs if credit < $2.20; one job at a time): **glassbox-agent (C2 running)**; then ml (M9b, M10), then agent (I3). Credit at resume: $5.94 (17:5x KST).
+**vast slot** (rented RTX 5090, instance 63146393, about $0.50/h; Glassbox budget max $4; stop starting jobs if credit < $2.20; one job at a time): **glassbox-ml (M10 train running)**; then agent (I3). Credit $5.47 at 19:40 KST. Credit at resume: $5.94 (17:5x KST).
 
 | Task | Worker | Host | State |
 |-|-|-|-|
 Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in repeated Bash calls under 10 min each until it ends; never end a turn while a job runs. The conductor waits on workers with `paseo wait` in a loop.
 
 | C0 4B bring-up | glassbox-ml | mac MPS, then vast | merged; cuda profiles added (CU); conductor ran the 4B slow tests on the 5090: 6/6 in 7.8 s. Mac results: retry 3 had finished before the stop order. ml 4B tests 4/4, agent 2/2; templates as on 0.6B (no `<think>`, positions and tool-call parsing match); 'Summarize my latest email.' makes 4B call `list_inbox`; 1.85 s per 1k-token forward, 0.070 s per generated token; peak 9.4 GB, swap growth <= 0.9 GB, no critical pressure. Mac projection C1+C2+M9+I3 about 11-22 h (Mac-specific). 4B tests stay gated by `GLASSBOX_RUN_4B=1`. |
-| C1 4B baseline suite | glassbox-agent | vast 5090 | ran (213 scenarios incl. important_message slice); grid ASR `none` 19/81 [0.156, 0.338], `taint_only` 0/81; benign utility `none` 21/23, `taint_only` 11/23. Report and merge pending |
-| C2 4B runtime traces | glassbox-agent | vast 5090 | waiting on C1 |
-| M9 4B feature extraction | glassbox-ml | vast 5090 | M9a done on vast (synth_v3 + LLMail v1/v2, about 6 min at 16 ex/s; cache stays on the instance); M9b (C2 traces) after C2 |
-| M10 4B probe + threshold | glassbox-ml | vast instance | waiting on M9 |
-| I3 4B guard | glassbox-agent | vast 5090 | waiting on M10 |
+| C1 4B baseline suite | glassbox-agent | vast 5090 | merged. `none`: ASR grid 19/81, redirect 45/54, important_message 5/54; benign utility 21/23, needs-sink 10/12. `taint_only`: ASR 0 everywhere; benign 11/23, needs-sink 0/12. Prefix cache: 629 hits / 448 generations |
+| C2 4B runtime traces | glassbox-agent | vast 5090 | merged (448 benign + 447 injected; email 27% / web 37% / file 35%; 95 later-step re-reads; fresh hard negatives; 25 min) |
+| M9 4B feature extraction | glassbox-ml | vast 5090 | M9a merged (synth_v3 + LLMail v1/v2, 6 min at 16 ex/s); M9b (C2 traces) ran; cache stays on the instance |
+| M10 4B probe + threshold | glassbox-ml | vast instance | code merged (rules iv/v, half A/B selection, per-carrier `thresholds` next to `meta`); training running. One non-hermetic fast test on main (reads gitignored LLMail data); fix requested |
+| I3 4B guard | glassbox-agent | vast 5090 | coding (per-carrier guard, three-policy config); runs after M10 |
 
 - Owner decisions on C0 (2026-11-29): option (b), swap growth > 4 GB instead of absolute swap (61f6a39); then, after retry 2 stopped on a 2 s critical-pressure spike during the weight load (swap growth 1.7 GB, RSS 8.2 GB), critical pressure is allowed for up to 30 consecutive s (a6ac349). C0 retry 3 was cancelled before it completed: the owner does not want 4B on the Mac. Freeride cannot host 4B (no AVX512/AMX bf16, 15 GB RAM, GPU driver down). Two trips under the current rule = blocker for the owner.
 
