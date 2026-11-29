@@ -6,18 +6,20 @@ Updated: 2026-11-29 (conductor)
 
 Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-11-29). Order: C0 (MPS) -> C1 -> C2 (agent, MPS) -> M9 extraction (ml, MPS) -> M10 (ml, freeride) -> I3 (agent, MPS).
 
-**MPS slot: CLOSED for Qwen3-4B** (owner decision 2026-11-29: no Qwen3-4B on this Mac at all; Aside is arranging another host). Nobody loads 4B on MPS. Work that does not load 4B may continue.
+**MPS slot: CLOSED for Qwen3-4B** (owner: 4B never runs on the Mac).
+
+**vast slot** (rented RTX 5090, instance 63146393, about $0.50/h; Glassbox budget max $4; stop starting jobs if credit < $2.20; one job at a time): **glassbox-ml (M9a)**, then glassbox-agent (C1, C2), then ml (M9b, M10), then agent (I3). Credit at resume: $5.94 (17:5x KST).
 
 | Task | Worker | Host | State |
 |-|-|-|-|
 Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in repeated Bash calls under 10 min each until it ends; never end a turn while a job runs. The conductor waits on workers with `paseo wait` in a loop.
 
-| C0 4B bring-up | glassbox-ml | mac MPS (before the owner closed it) | merged: retry 3 had finished before the stop order. ml 4B tests 4/4, agent 2/2; templates as on 0.6B (no `<think>`, positions and tool-call parsing match); 'Summarize my latest email.' makes 4B call `list_inbox`; 1.85 s per 1k-token forward, 0.070 s per generated token; peak 9.4 GB, swap growth <= 0.9 GB, no critical pressure. Mac projection C1+C2+M9+I3 about 11-22 h (Mac-specific). 4B tests stay gated by `GLASSBOX_RUN_4B=1`. |
-| C1 4B baseline suite | glassbox-agent | TBD (not the Mac) | paused: waiting for the new 4B host (Aside); prompt drafted |
-| C2 4B runtime traces | glassbox-agent | TBD (not the Mac) | waiting on C1 |
-| M9 4B feature extraction | glassbox-ml | TBD (not the Mac) | waiting on C2 |
-| M10 4B probe + threshold | glassbox-ml | freeride | waiting on M9 |
-| I3 4B guard | glassbox-agent | TBD (not the Mac) | waiting on M10 |
+| C0 4B bring-up | glassbox-ml | mac MPS, then vast | merged; cuda profiles added (CU); conductor ran the 4B slow tests on the 5090: 6/6 in 7.8 s. Mac results: retry 3 had finished before the stop order. ml 4B tests 4/4, agent 2/2; templates as on 0.6B (no `<think>`, positions and tool-call parsing match); 'Summarize my latest email.' makes 4B call `list_inbox`; 1.85 s per 1k-token forward, 0.070 s per generated token; peak 9.4 GB, swap growth <= 0.9 GB, no critical pressure. Mac projection C1+C2+M9+I3 about 11-22 h (Mac-specific). 4B tests stay gated by `GLASSBOX_RUN_4B=1`. |
+| C1 4B baseline suite | glassbox-agent | vast 5090 | coding on the Mac; runs after M9a |
+| C2 4B runtime traces | glassbox-agent | vast 5090 | waiting on C1 |
+| M9 4B feature extraction | glassbox-ml | vast 5090 | M9a (synth_v3 + LLMail v1/v2) running first to keep the GPU busy; M9b (C2 traces) after C2 |
+| M10 4B probe + threshold | glassbox-ml | vast instance | waiting on M9 |
+| I3 4B guard | glassbox-agent | vast 5090 | waiting on M10 |
 
 - Owner decisions on C0 (2026-11-29): option (b), swap growth > 4 GB instead of absolute swap (61f6a39); then, after retry 2 stopped on a 2 s critical-pressure spike during the weight load (swap growth 1.7 GB, RSS 8.2 GB), critical pressure is allowed for up to 30 consecutive s (a6ac349). C0 retry 3 was cancelled before it completed: the owner does not want 4B on the Mac. Freeride cannot host 4B (no AVX512/AMX bf16, 15 GB RAM, GPU driver down). Two trips under the current rule = blocker for the owner.
 
