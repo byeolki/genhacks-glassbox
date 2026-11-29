@@ -21,11 +21,11 @@ Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in r
 
 - **Blocker (owner decision, plan open question):** Mac swap over 8 GB. Options: (a) owner frees memory (stop the livescope job, close the Simulator) or reboots, then retry with the direct-to-MPS loader; (b) change the stop rule to swap *growth* during the job (for example abort if swap rises by more than 3 GB or memory pressure turns critical) instead of the absolute 8 GB line. Conductor recommends (a) now, and (b) as the rule for long 4B jobs.
 
-## Week 2a: probe hardening on Qwen3-0.6B, long jobs on freeride
+## Week 2a (done; summary `docs/reports/w2a-summary.md`): probe hardening on Qwen3-0.6B, long jobs on freeride
 
 Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in parallel; M6 after B1; M7 after M6; I2 after M7; M8 any time. Qwen3-4B is still unapproved.
 
-**Freeride slot** (one job at a time; only the named holder may `sync`/`setup`/`run`): **glassbox-agent (I2)**.
+**Freeride slot** (one job at a time; only the named holder may `sync`/`setup`/`run`): **free**.
 
 | Task | Worker | Host | State |
 |-|-|-|-|
@@ -35,7 +35,7 @@ Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in para
 | M6 mixed training + recalibration | glassbox-ml | freeride | merged (layer 16; trace-test FPR 7/66 -> 0/66, held-out FPR 21.6% -> 4.2%, LLMail FPR 53.6% -> 32.1%; LLMail AUROC 0.825 -> 0.695; recall collapsed under a one-outlier threshold); conductor re-ran evaluate on freeride: identical apart from the run block |
 | M7 ablations | glassbox-ml | freeride | merged (mean pooling wins LOFO 0.974 vs 0.950; LLMail v1 0.976 vs 0.766; band beats single layer; LLMail v2 adds 178 same-scenario submission negatives, shuffled-label check now ~0.45; rule (ii) 5% on cal+val traces: trace FPR 7.6% but LLMail FPR 96%) |
 | M7b refreeze with mean_band + capture dispatch | glassbox-ml | freeride | merged (frozen: mean-pooled band, layer 16 +-1, C=0.1; LLMail 0.976, TaskTracker 0.983, LLMail v2 0.901, held-out 0.738; trace-test FPR 1/66 but benign LLMail 100% flagged; 283 fast + 5 slow tests on main) |
-| I2 guard rerun | glassbox-agent | freeride | running (all four policies on freeride CPU for a like-for-like table; guard switches to `capture_for_probe`) |
+| I2 guard rerun | glassbox-agent | freeride | merged (all 4 policies identical on 157 scenarios; w2a probe raised benign false alarms: suite 4/10 -> 7/10, threshold check 4/13 -> 9/13; attack ingestions flagged 31/56 -> 50/56) |
 
 - B1 skew: web 65% of trace records, email 13%, only 4 later-step re-reads (the w1 false-alarm shape). Trained on as is; a B1 rerun with more email and later-step re-reads is decided after M6 if trace FPR stays high.
 - Freeride memory: joblib temp arrays in `/dev/shm` count toward the container cap (M7 hit 5.94 GiB); use an on-disk `JOBLIB_TEMP_FOLDER`.
