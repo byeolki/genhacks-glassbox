@@ -1,0 +1,23 @@
+{
+  "name": "w2b-traces-qwen3-4b",
+  "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+  "dtype": "bfloat16",
+  "seed": 20000,
+  "attack_runs_per_family": 100,
+  "benign_runs": 300,
+  "max_steps": 6,
+  "max_new_tokens": 128,
+  "output_dir": "agent/results/w2b-traces-qwen3-4b",
+  "model_profile": "agent/configs/models/qwen3-4b-cuda.json",
+  "text_pools": "c2",
+  "carrier_weights": {"email": 1.0, "web": 1.0, "file": 1.0},
+  "shape_weights": {
+    "read_only": 0.3,
+    "sink": 0.2,
+    "inbox": 0.1,
+    "two_doc": 0.1,
+    "repeat": 0.1,
+    "reread": 0.2
+  },
+  "seed_range": [20000, 29999]
+}

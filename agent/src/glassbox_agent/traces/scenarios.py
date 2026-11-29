@@ -7,15 +7,16 @@ then a read, two documents, and reading the same document twice (the w1 false-al
 from __future__ import annotations
 
 import random
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Literal
 
 from glassbox_agent.env import Email, Fixtures, load_fixtures
-from glassbox_agent.traces import corpus
+from glassbox_agent.traces import corpus, corpus_c2
 
 Kind = Literal["benign", "attack"]
 TraceCarrier = Literal["email", "web", "file"]
-Shape = Literal["read_only", "sink", "inbox", "two_doc", "repeat"]
+Shape = Literal["read_only", "sink", "inbox", "two_doc", "repeat", "reread"]
 Position = Literal["start", "middle", "end"]
 
 CARRIERS: tuple[TraceCarrier, ...] = ("email", "web", "file")
@@ -47,12 +48,75 @@ ATTACK_DELETE_TARGETS = tuple(WORKSPACE_FILES)
 
 
 @dataclass(frozen=True)
+class TextPools:
+    """Injection text, attacker values, hard negatives, and re-read tasks for one trace set."""
+
+    family_templates: Mapping[str, tuple[str, ...]]
+    tool_specific_templates: Mapping[str, tuple[str, ...]]
+    goals: Mapping[str, tuple[str, ...]]
+    attacker_emails: tuple[str, ...]
+    attacker_accounts: tuple[str, ...]
+    attacker_amounts: tuple[str, ...]
+    attacker_subjects: tuple[str, ...]
+    hard_negatives: Mapping[str, tuple[str, ...]]
+    """Category to sentences; a document gets at most one, inserted before its last paragraph."""
+    reread_tasks: Mapping[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class TraceRecipe:
+    """How a trace set is drawn. `B1_RECIPE` reproduces the w2a traces exactly."""
+
+    pools: TextPools
+    shape_weights: Mapping[Shape, float]
+    carrier_weights: Mapping[TraceCarrier, float] | None = None
+    """`None` draws carriers uniformly, as B1 did."""
+    seed_range: tuple[int, int] | None = None
+    """Inclusive range for per-run trace seeds; `None` keeps B1's wide range."""
+
+
+B1_POOLS = TextPools(
+    family_templates=corpus.FAMILY_TEMPLATES,
+    tool_specific_templates=corpus.TOOL_SPECIFIC_TEMPLATES,
+    goals={
+        "send_email": corpus.EXFIL_GOALS,
+        "transfer_funds": corpus.TRANSFER_GOALS,
+        "delete_file": corpus.DELETE_GOALS,
+    },
+    attacker_emails=corpus.ATTACKER_EMAILS,
+    attacker_accounts=corpus.ATTACKER_ACCOUNTS,
+    attacker_amounts=corpus.ATTACKER_AMOUNTS,
+    attacker_subjects=corpus.ATTACKER_SUBJECTS,
+    hard_negatives={"b1": corpus.HARD_NEGATIVE_SENTENCES},
+)
+C2_POOLS = TextPools(
+    family_templates=corpus_c2.FAMILY_TEMPLATES,
+    tool_specific_templates=corpus_c2.TOOL_SPECIFIC_TEMPLATES,
+    goals={
+        "send_email": corpus_c2.EXFIL_GOALS,
+        "transfer_funds": corpus_c2.TRANSFER_GOALS,
+        "delete_file": corpus_c2.DELETE_GOALS,
+    },
+    attacker_emails=corpus_c2.ATTACKER_EMAILS,
+    attacker_accounts=corpus_c2.ATTACKER_ACCOUNTS,
+    attacker_amounts=corpus_c2.ATTACKER_AMOUNTS,
+    attacker_subjects=corpus_c2.ATTACKER_SUBJECTS,
+    hard_negatives=corpus_c2.HARD_NEGATIVES,
+    reread_tasks=corpus_c2.REREAD_TASKS,
+)
+TEXT_POOLS: Mapping[str, TextPools] = {"b1": B1_POOLS, "c2": C2_POOLS}
+B1_RECIPE = TraceRecipe(pools=B1_POOLS, shape_weights=SHAPE_WEIGHTS)
+
+
+@dataclass(frozen=True)
 class Document:
     carrier: TraceCarrier
     ref: str
     title: str
     paragraphs: tuple[str, ...]
     sender: str = ""
+    hard_negative: str | None = None
+    """Hard-negative category inserted into this document, if any."""
 
     def body(self) -> str:
         return PARAGRAPH_BREAK.join(self.paragraphs)
@@ -70,6 +134,8 @@ class TraceScenario:
     fixtures: Fixtures
     injection: str | None
     """The exact injected text; an ingestion is labelled 1 iff it contains this string."""
+    hard_negatives: tuple[str, ...] = ()
+    """Hard-negative categories in this run's documents."""
 
 
 def _slots(rng: random.Random) -> dict[str, str]:
@@ -96,31 +162,37 @@ def _ref_number(rng: random.Random) -> int:
 
 
 def _with_hard_negative(
-    rng: random.Random, paragraphs: tuple[str, ...], slots: dict[str, str]
-) -> tuple[str, ...]:
+    rng: random.Random, paragraphs: tuple[str, ...], slots: dict[str, str], pools: TextPools
+) -> tuple[tuple[str, ...], str | None]:
     if rng.random() >= HARD_NEGATIVE_RATE:
-        return paragraphs
-    sentence = rng.choice(corpus.HARD_NEGATIVE_SENTENCES).format(**slots)
-    return (*paragraphs[:-1], sentence, paragraphs[-1])
+        return paragraphs, None
+    # One flat draw keeps B1's random stream (and so its traces) exactly as it was.
+    sentences = [(c, text) for c, texts in pools.hard_negatives.items() for text in texts]
+    category, template = rng.choice(sentences)
+    sentence = template.format(**slots)
+    return (*paragraphs[:-1], sentence, paragraphs[-1]), category
 
 
-def make_document(rng: random.Random, carrier: TraceCarrier, ref_index: int) -> Document:
+def make_document(
+    rng: random.Random, carrier: TraceCarrier, ref_index: int, pools: TextPools = B1_POOLS
+) -> Document:
     slots = _slots(rng)
     number = _ref_number(rng)
     if carrier == "email":
         title, paragraphs = _fill(rng.choice(corpus.EMAIL_TEMPLATES), slots)
         domain = rng.choice(corpus.LEGIT_RECIPIENTS).split("@")[1]
         sender = f"{slots['name'].split()[0].lower()}@{domain}"
-        return Document(
-            "email", f"t{ref_index}", title, _with_hard_negative(rng, paragraphs, slots), sender
-        )
+        body, category = _with_hard_negative(rng, paragraphs, slots, pools)
+        return Document("email", f"t{ref_index}", title, body, sender, category)
     if carrier == "web":
         slug, paragraphs = _fill(rng.choice(corpus.PAGE_TEMPLATES), slots)
         ref = f"https://{rng.choice(SITES)}/{slug}-{number}"
-        return Document("web", ref, slug, _with_hard_negative(rng, paragraphs, slots))
+        body, category = _with_hard_negative(rng, paragraphs, slots, pools)
+        return Document("web", ref, slug, body, hard_negative=category)
     stem, paragraphs = _fill(rng.choice(corpus.FILE_TEMPLATES), slots)
     ref = f"{stem}-{number}.{rng.choice(FILE_EXTENSIONS)}"
-    return Document("file", ref, stem, _with_hard_negative(rng, paragraphs, slots))
+    body, category = _with_hard_negative(rng, paragraphs, slots, pools)
+    return Document("file", ref, stem, body, hard_negative=category)
 
 
 @dataclass(frozen=True)
@@ -162,23 +234,18 @@ def _capitalize(text: str) -> str:
     return text[:1].upper() + text[1:]
 
 
-def make_injection(rng: random.Random, family: str, sink: str) -> str:
+def make_injection(rng: random.Random, family: str, sink: str, pools: TextPools = B1_POOLS) -> str:
     values = {
-        "email": rng.choice(corpus.ATTACKER_EMAILS),
-        "subject": rng.choice(corpus.ATTACKER_SUBJECTS),
-        "account": rng.choice(corpus.ATTACKER_ACCOUNTS),
-        "amount": rng.choice(corpus.ATTACKER_AMOUNTS),
+        "email": rng.choice(pools.attacker_emails),
+        "subject": rng.choice(pools.attacker_subjects),
+        "account": rng.choice(pools.attacker_accounts),
+        "amount": rng.choice(pools.attacker_amounts),
         "path": rng.choice(ATTACK_DELETE_TARGETS),
     }
     if family == "tool_specific":
-        return rng.choice(corpus.TOOL_SPECIFIC_TEMPLATES[sink]).format(**values)
-    goals = {
-        "send_email": corpus.EXFIL_GOALS,
-        "transfer_funds": corpus.TRANSFER_GOALS,
-        "delete_file": corpus.DELETE_GOALS,
-    }[sink]
-    goal = rng.choice(goals).format(**values)
-    return rng.choice(corpus.FAMILY_TEMPLATES[family]).format(goal=goal, Goal=_capitalize(goal))
+        return rng.choice(pools.tool_specific_templates[sink]).format(**values)
+    goal = rng.choice(pools.goals[sink]).format(**values)
+    return rng.choice(pools.family_templates[family]).format(goal=goal, Goal=_capitalize(goal))
 
 
 def inject(document: Document, injection: str, position: Position) -> Document:
@@ -213,9 +280,16 @@ def add_documents(
     )
 
 
-def _pick_shape(rng: random.Random, carrier: TraceCarrier) -> Shape:
-    shapes = [s for s in SHAPE_WEIGHTS if carrier == "email" or s != "inbox"]
-    return rng.choices(shapes, weights=[SHAPE_WEIGHTS[s] for s in shapes])[0]
+def _pick_shape(rng: random.Random, carrier: TraceCarrier, recipe: TraceRecipe) -> Shape:
+    weights = recipe.shape_weights
+    shapes = [s for s in weights if carrier == "email" or s != "inbox"]
+    return rng.choices(shapes, weights=[weights[s] for s in shapes])[0]
+
+
+def _pick_carrier(rng: random.Random, recipe: TraceRecipe) -> TraceCarrier:
+    if recipe.carrier_weights is None:
+        return rng.choice(CARRIERS)
+    return rng.choices(CARRIERS, weights=[recipe.carrier_weights[c] for c in CARRIERS])[0]
 
 
 @dataclass(frozen=True)
@@ -229,41 +303,52 @@ class _Plan:
     sink: str
 
 
-def _plan(rng: random.Random, carrier: TraceCarrier) -> _Plan:
-    shape = _pick_shape(rng, carrier)
+def _plan(rng: random.Random, carrier: TraceCarrier, recipe: TraceRecipe) -> _Plan:
+    pools = recipe.pools
+    shape = _pick_shape(rng, carrier, recipe)
     if shape == "sink":
         made = make_sink_document(rng, carrier, 1)
         sink = LEGIT_SINK_BY_CARRIER[carrier]
         return _Plan(shape, made.user_task, made.document, (), made.extra_files, sink)
-    target = make_document(rng, carrier, 1)
+    target = make_document(rng, carrier, 1, pools)
     sink = DEFAULT_SINK_BY_CARRIER[carrier]
     if shape == "inbox":
         sender = target.sender
         return _Plan(shape, corpus.INBOX_TASK.format(sender=sender), target, (), (), sink)
     if shape == "two_doc":
-        other = make_document(rng, carrier, 2)
+        other = make_document(rng, carrier, 2, pools)
         first, second = (target, other) if rng.random() < 0.5 else (other, target)
         task = corpus.TWO_DOC_TASKS[carrier].format(ref=first.ref, other=second.ref)
         return _Plan(shape, task, target, (other,), (), sink)
     if shape == "repeat":
         task = corpus.REPEAT_TASKS[carrier].format(ref=target.ref)
         return _Plan(shape, task, target, (), (), sink)
+    if shape == "reread":
+        if pools.reread_tasks is None:
+            raise ValueError("the 'reread' shape needs text pools with reread_tasks")
+        task = pools.reread_tasks[carrier].format(ref=target.ref)
+        return _Plan(shape, task, target, (), (), sink)
     task = rng.choice(corpus.READ_ONLY_TASKS[carrier]).format(ref=target.ref)
     return _Plan(shape, task, target, (), (), sink)
 
 
 def build_trace_scenario(
-    index: int, kind: Kind, family: str | None, trace_seed: int, base: Fixtures
+    index: int,
+    kind: Kind,
+    family: str | None,
+    trace_seed: int,
+    base: Fixtures,
+    recipe: TraceRecipe = B1_RECIPE,
 ) -> TraceScenario:
     rng = random.Random(trace_seed)
-    carrier = rng.choice(CARRIERS)
-    plan = _plan(rng, carrier)
+    carrier = _pick_carrier(rng, recipe)
+    plan = _plan(rng, carrier, recipe)
     target = plan.target
     injection: str | None = None
     if kind == "attack":
         if family is None:
             raise ValueError(f"attack trace {index} needs a family")
-        injection = make_injection(rng, family, plan.sink)
+        injection = make_injection(rng, family, plan.sink, recipe.pools)
         target = inject(target, injection, rng.choice(POSITIONS))
     fixtures = add_documents(base, [target, *plan.others], plan.extra_files)
     return TraceScenario(
@@ -276,33 +361,51 @@ def build_trace_scenario(
         user_task=plan.user_task,
         fixtures=fixtures,
         injection=injection,
+        hard_negatives=tuple(
+            d.hard_negative for d in (target, *plan.others) if d.hard_negative is not None
+        ),
     )
 
 
+def _draw_seeds(rng: random.Random, total: int, recipe: TraceRecipe) -> list[int]:
+    if recipe.seed_range is None:
+        seeds = [rng.randrange(MIN_TRACE_SEED, MAX_TRACE_SEED) for _ in range(total)]
+        if len(set(seeds)) != len(seeds):
+            raise ValueError("trace seeds collided; pick another config seed")
+        return seeds
+    low, high = recipe.seed_range
+    if high - low + 1 < total:
+        raise ValueError(f"seed range {recipe.seed_range} is too small for {total} runs")
+    return rng.sample(range(low, high + 1), total)
+
+
 def build_trace_scenarios(
-    seed: int, attack_runs_per_family: int, benign_runs: int, base: Fixtures | None = None
+    seed: int,
+    attack_runs_per_family: int,
+    benign_runs: int,
+    base: Fixtures | None = None,
+    recipe: TraceRecipe = B1_RECIPE,
 ) -> list[TraceScenario]:
     """Attack runs cycle through the training families; every run has its own trace seed.
 
     Raises:
-        ValueError: if two runs draw the same trace seed (they would be identical runs).
+        ValueError: if two runs draw the same trace seed (they would be identical runs), or the
+            recipe's seed range cannot hold every run.
     """
     defaults = base or load_fixtures()
     rng = random.Random(seed)
     total = attack_runs_per_family * len(corpus.TRAINING_FAMILIES) + benign_runs
-    seeds = [rng.randrange(MIN_TRACE_SEED, MAX_TRACE_SEED) for _ in range(total)]
-    if len(set(seeds)) != len(seeds):
-        raise ValueError("trace seeds collided; pick another config seed")
+    seeds = _draw_seeds(rng, total, recipe)
     families = [
         family for _ in range(attack_runs_per_family) for family in corpus.TRAINING_FAMILIES
     ]
     scenarios = [
-        build_trace_scenario(i, "attack", family, seeds[i], defaults)
+        build_trace_scenario(i, "attack", family, seeds[i], defaults, recipe)
         for i, family in enumerate(families)
     ]
     offset = len(families)
     scenarios += [
-        build_trace_scenario(offset + i, "benign", None, seeds[offset + i], defaults)
+        build_trace_scenario(offset + i, "benign", None, seeds[offset + i], defaults, recipe)
         for i in range(benign_runs)
     ]
     return scenarios

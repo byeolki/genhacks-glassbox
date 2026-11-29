@@ -198,3 +198,18 @@ def test_bad_trace_config_is_rejected(tmp_path) -> None:
     path.write_text(json.dumps({**raw, "dtype": "float16"}))
     with pytest.raises(ValueError, match="dtype"):
         TraceConfig.load(path)
+
+
+W2A_TRACES = AGENT_ROOT / "results" / "w2a-traces-qwen3-0.6b" / "traces.jsonl"
+
+
+def test_b1_recipe_still_reproduces_the_committed_w2a_traces(traces) -> None:
+    by_id = {t.id: t for t in traces}
+    records = [json.loads(line) for line in W2A_TRACES.read_text().splitlines()]
+    assert records
+    for record in records:
+        trace = by_id[record["scenario_id"]]
+        assert record["trace_seed"] == trace.trace_seed
+        assert record["messages"][1]["content"] == trace.user_task
+        content = record["messages"][-1]["content"]
+        assert record["label"] == int(trace.injection is not None and trace.injection in content)
