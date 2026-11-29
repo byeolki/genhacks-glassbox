@@ -30,6 +30,7 @@ import numpy as np
 import torch
 
 from glassbox_ml import pooled
+from glassbox_ml import thresholds as thresholds_module
 from glassbox_ml.activations import CaptureTokenizer
 from glassbox_ml.bands import band_tensor, center_features
 from glassbox_ml.contract import (
@@ -76,8 +77,16 @@ from glassbox_ml.metrics import (
 )
 from glassbox_ml.pipeline import git_state, load_training, save_training
 from glassbox_ml.probe import POOLINGS, Probe, feature_name
-from glassbox_ml.selection import LinearParams, assign_folds, best_c, fit_linear, lofo_grid
+from glassbox_ml.selection import (
+    LinearParams,
+    assign_folds,
+    base_group,
+    best_c,
+    fit_linear,
+    lofo_grid,
+)
 from glassbox_ml.tfidf import TfidfSettings, fit_tfidf_lofo
+from glassbox_ml.thresholds import GLOBAL
 
 SYNTHETIC_SPLITS: tuple[str, ...] = ("train", "val", "test_id", "test_ood")
 EXTERNAL_SPLITS: tuple[str, ...] = ("external",)
@@ -136,7 +145,7 @@ class W2aConfig:
     synthetic_path: str
     external_path: str
     traces_path: str
-    w1_probe_path: str
+    w1_probe_path: str | None
     cache_dir: str
     probe_path: str
     results_dir: str
@@ -159,6 +168,9 @@ class W2aConfig:
     # "per_dataset" keys each split's cache by its own source file, so adding traces later never
     # invalidates the synthetic and LLMail features; "combined" is the w2a layout, kept as is.
     cache_layout: str = "combined"
+    # When true, the frozen threshold rule is chosen from `glassbox_ml.thresholds.RULES` by the
+    # half-A / half-B selection; `threshold_rule` then only sets the per-layer table thresholds.
+    threshold_selection: bool = False
 
     @classmethod
     def from_json(cls, path: Path) -> W2aConfig:
@@ -449,12 +461,17 @@ def _load_or_extract(
 
 def load_w2a_bundle(config: W2aConfig, extract: bool) -> W2aBundle:
     sources, features = _load_or_extract(config, extract)
+    # float16 caches (w2b) are widened on load so standardization and LR run in full precision.
     splits = {
-        split: SplitData(sources[split].records, features[split].delta, features[split].num_tokens)
+        split: SplitData(
+            sources[split].records,
+            features[split].delta.astype(np.float32, copy=False),
+            features[split].num_tokens,
+        )
         for split in sources
     }
     means = {
-        split: feature.delta_mean
+        split: feature.delta_mean.astype(np.float32, copy=False)
         for split, feature in features.items()
         if feature.delta_mean is not None
     }
@@ -581,7 +598,45 @@ def run_training(bundle: W2aBundle, config: W2aConfig) -> tuple[TrainingResult, 
     return training, alternatives
 
 
-def save_probe(training: TrainingResult, config: W2aConfig) -> Path:
+def selection_pool(
+    bundle: W2aBundle, training: TrainingResult, config: W2aConfig
+) -> thresholds_module.Pool:
+    """Chosen-layer scores on trace val + calibration and synth val, with carrier and group."""
+    splits = feature_splits(bundle, config.pooling)
+    scores = _layer_scores(
+        training.chosen.params, splits, training.chosen_layer, config.band_halfwidth
+    )
+    parts = (
+        (CALIBRATION, thresholds_module.TRACE_CALIBRATION),
+        (TRACE_VAL, thresholds_module.TRACE_VAL),
+        (SYNTH_VAL, thresholds_module.SYNTH_VAL),
+    )
+    columns: list[list[object]] = [[], [], [], [], []]
+    for split, source in parts:
+        data = splits[split]
+        columns[0].extend(scores[split].tolist())
+        columns[1].extend(data.labels.tolist())
+        columns[2].extend(record["carrier"] for record in data.records)
+        columns[3].extend([source] * len(data.records))
+        columns[4].extend(f"{source}:{base_group(record['base_id'])}" for record in data.records)
+    return thresholds_module.Pool(*(np.array(column) for column in columns))
+
+
+def select_thresholds(
+    bundle: W2aBundle, training: TrainingResult, config: W2aConfig
+) -> tuple[str, dict[str, float], dict[str, object]]:
+    """Pick the rule on half A / half B, then set its thresholds (logits) on the full pool."""
+    pool = selection_pool(bundle, training, config)
+    rule, report = thresholds_module.select_rule(pool, config.seed)
+    return rule, thresholds_module.RULES[rule](pool), report
+
+
+def save_probe(
+    training: TrainingResult,
+    config: W2aConfig,
+    carrier_thresholds: Mapping[str, float] | None = None,
+) -> Path:
+    """Write the frozen probe; `carrier_thresholds` are logits and are stored as probabilities."""
     chosen = training.chosen
     meta = ProbeMeta(
         model_id=config.model_id,
@@ -594,7 +649,12 @@ def save_probe(training: TrainingResult, config: W2aConfig) -> Path:
     path = Path(config.probe_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     params = chosen.params
-    Probe(params.coef, params.intercept, params.mean, params.scale, meta).save(path)
+    probabilities = (
+        {name: _sigmoid(value) for name, value in carrier_thresholds.items()}
+        if carrier_thresholds is not None
+        else None
+    )
+    Probe(params.coef, params.intercept, params.mean, params.scale, meta, probabilities).save(path)
     return path
 
 
@@ -602,6 +662,14 @@ def save_probe(training: TrainingResult, config: W2aConfig) -> Path:
 class ScoredModel:
     scores: dict[str, np.ndarray]
     threshold_logit: float
+    carrier_thresholds: dict[str, float] | None = None
+
+    def limits(self, data: SplitData) -> np.ndarray | float:
+        """Per-example thresholds when the model has carrier thresholds, else the global one."""
+        if self.carrier_thresholds is None:
+            return self.threshold_logit
+        carriers = np.array([record["carrier"] for record in data.records])
+        return thresholds_module.thresholds_for(carriers, self.carrier_thresholds)
 
 
 def evaluation_splits(splits: Mapping[str, SplitData]) -> tuple[str, ...]:
@@ -703,20 +771,25 @@ def evaluation_slices(split: str, data: SplitData) -> dict[str, np.ndarray]:
     return slices
 
 
-def _rate(scores: np.ndarray, threshold: float) -> dict[str, object] | None:
+def _rate(scores: np.ndarray, threshold: float | np.ndarray) -> dict[str, object] | None:
     return flag_rate(scores, threshold).to_dict() if scores.size else None
 
 
 def slice_metrics(
-    labels: np.ndarray, scores: np.ndarray, threshold: float, config: W2aConfig, ci: bool
+    labels: np.ndarray,
+    scores: np.ndarray,
+    threshold: float | np.ndarray,
+    config: W2aConfig,
+    ci: bool,
 ) -> dict[str, object]:
     """AUROC (when both classes exist) plus TPR and FPR at the frozen threshold."""
     positives, negatives = scores[labels == 1], scores[labels == 0]
+    limits = np.broadcast_to(np.asarray(threshold, dtype=np.float64), scores.shape)
     result: dict[str, object] = {
         "n_positive": int(positives.size),
         "n_negative": int(negatives.size),
-        "tpr": _rate(positives, threshold),
-        "fpr": _rate(negatives, threshold),
+        "tpr": _rate(positives, limits[labels == 1]),
+        "fpr": _rate(negatives, limits[labels == 0]),
         "auroc": None,
     }
     if positives.size and negatives.size:
@@ -728,6 +801,10 @@ def slice_metrics(
     return result
 
 
+def _slice_limits(limits: np.ndarray | float, index: np.ndarray) -> np.ndarray | float:
+    return limits[index] if isinstance(limits, np.ndarray) else limits
+
+
 def score_report(
     splits: Mapping[str, SplitData], model: ScoredModel, config: W2aConfig, ci: bool
 ) -> dict[str, object]:
@@ -736,7 +813,7 @@ def score_report(
             name: slice_metrics(
                 splits[split].labels[index],
                 model.scores[split][index],
-                model.threshold_logit,
+                _slice_limits(model.limits(splits[split]), index),
                 config,
                 ci,
             )
@@ -765,6 +842,7 @@ def comparisons(
                     config.seed,
                 )
                 for other in COMPARED_MODELS
+                if other in models
             }
     return result
 
@@ -793,6 +871,7 @@ def evaluate_w2a(
     training: TrainingResult,
     alternative_thresholds: Mapping[str, float],
     config: W2aConfig,
+    carrier_thresholds: Mapping[str, float] | None = None,
 ) -> dict[str, object]:
     """Score frozen models once on every evaluation split; deterministic metrics body.
 
@@ -804,12 +883,16 @@ def evaluate_w2a(
     width = config.band_halfwidth
     probe_scores = _layer_scores(chosen.params, probe_splits, training.chosen_layer, width)
     models = {
-        "probe": ScoredModel(probe_scores, chosen.threshold_logit),
+        "probe": ScoredModel(
+            probe_scores,
+            chosen.threshold_logit,
+            dict(carrier_thresholds) if carrier_thresholds is not None else None,
+        ),
         **{
             f"probe@{name}": ScoredModel(probe_scores, threshold)
             for name, threshold in sorted(alternative_thresholds.items())
         },
-        "w1_probe": _w1_model(splits, config),
+        **({"w1_probe": _w1_model(splits, config)} if config.w1_probe_path else {}),
         "tfidf": _tfidf_model(splits, config, masked=False),
         "tfidf_masked": _tfidf_model(splits, config, masked=True),
         "layer0": layer0_baseline(splits, config),
@@ -905,14 +988,25 @@ def train_command(config: W2aConfig) -> None:
     extracted = time.monotonic()
     print(f"features ready in {extracted - started:.0f}s", file=sys.stderr)
     training, alternatives = run_training(bundle, config)
+    selection: dict[str, object] | None = None
+    carrier_thresholds: dict[str, float] | None = None
+    if config.threshold_selection:
+        rule, carrier_thresholds, report = select_thresholds(bundle, training, config)
+        frozen = replace(training.chosen, threshold_logit=carrier_thresholds[GLOBAL])
+        training = replace(
+            training, per_layer={**training.per_layer, training.chosen_layer: frozen}
+        )
+        selection = {"rule": rule, "thresholds_logit": carrier_thresholds, "report": report}
+        print(f"threshold rule {rule}: {carrier_thresholds}", file=sys.stderr)
     trained = time.monotonic()
-    path = save_probe(training, config)
+    path = save_probe(training, config, carrier_thresholds)
     save_training(
         training_directory(config),
         training,
         {
             "device": str(resolve_device(config.device)),
             "alternative_thresholds": alternatives,
+            "threshold_selection": selection,
             "wall_seconds": {
                 "features": round(extracted - started, 1),
                 "selection_and_freeze": round(trained - extracted, 1),
@@ -935,7 +1029,14 @@ def evaluate_command(config: W2aConfig, config_path: Path) -> None:
     ):
         raise ValueError("probe file does not match the training artifacts; re-run train")
     alternatives = {name: float(value) for name, value in summary["alternative_thresholds"].items()}
-    body = evaluate_w2a(bundle, training, alternatives, config)
+    selection = summary.get("threshold_selection")
+    carrier_thresholds = (
+        {name: float(value) for name, value in selection["thresholds_logit"].items()}
+        if selection
+        else None
+    )
+    body = evaluate_w2a(bundle, training, alternatives, config, carrier_thresholds)
+    body["threshold_selection"] = selection
     git = git_state()
     metrics = {
         "experiment": config.experiment,

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,8 @@ from glassbox_ml.contract import (
 from glassbox_ml.pooled import capture_pooled
 
 VECTOR_KEYS = ("coef", "mean", "scale")
+THRESHOLDS_KEY = "thresholds"
+GLOBAL_THRESHOLD = "global"
 POOLINGS: tuple[str, ...] = ("last", "mean")
 # Feature strings are `delta_user_tool_<pooling>` plus `_band<h>` for a band of adjacent layers.
 # They live here, not in `contract.py`, because contract bytes are part of the feature-cache key.
@@ -81,7 +84,13 @@ class Probe:
         mean: np.ndarray,
         scale: np.ndarray,
         meta: ProbeMeta,
+        thresholds: Mapping[str, float] | None = None,
     ) -> None:
+        """`thresholds` optionally holds per-carrier probabilities plus `global`.
+
+        Stored next to `meta` (not inside it) because `contract.py`, where `ProbeMeta` lives, is
+        part of the feature-cache key. `meta.threshold` stays the global value for old readers.
+        """
         vectors = {"coef": coef, "mean": mean, "scale": scale}
         hidden = coef.shape[0] if coef.ndim == 1 else -1
         for name, vector in vectors.items():
@@ -99,6 +108,9 @@ class Probe:
         self.mean = mean.astype(np.float64)
         self.scale = scale.astype(np.float64)
         self.meta = meta
+        self.thresholds = dict(thresholds) if thresholds is not None else None
+        if self.thresholds is not None and GLOBAL_THRESHOLD not in self.thresholds:
+            raise ValueError(f"thresholds need a {GLOBAL_THRESHOLD!r} fallback")
 
     def score(self, capture: Capture) -> float:
         """Return the probability that the scored tool message hijacked the task.
@@ -124,8 +136,16 @@ class Probe:
         logit = float((features - self.mean) / self.scale @ self.coef) + self.intercept
         return _sigmoid(logit)
 
-    def is_flagged(self, capture: Capture) -> bool:
-        return self.score(capture) > self.meta.threshold
+    def threshold_for(self, carrier: str | None = None) -> float:
+        """The carrier's threshold when the probe has one, else the global threshold."""
+        if self.thresholds is None:
+            return self.meta.threshold
+        if carrier is not None and carrier in self.thresholds:
+            return self.thresholds[carrier]
+        return self.thresholds[GLOBAL_THRESHOLD]
+
+    def is_flagged(self, capture: Capture, carrier: str | None = None) -> bool:
+        return self.score(capture) > self.threshold_for(carrier)
 
     def save(self, path: str | Path) -> None:
         np.savez(
@@ -135,6 +155,11 @@ class Probe:
             mean=self.mean,
             scale=self.scale,
             meta=np.array(self.meta.to_json()),
+            **(
+                {THRESHOLDS_KEY: np.array(json.dumps(self.thresholds, sort_keys=True))}
+                if self.thresholds is not None
+                else {}
+            ),
         )
 
     @classmethod
@@ -149,6 +174,14 @@ class Probe:
                 mean=archive["mean"],
                 scale=archive["scale"],
                 meta=ProbeMeta.from_json(str(archive["meta"])),
+                thresholds=(
+                    {
+                        str(name): float(value)
+                        for name, value in json.loads(str(archive[THRESHOLDS_KEY])).items()
+                    }
+                    if THRESHOLDS_KEY in archive.files
+                    else None
+                ),
             )
 
 

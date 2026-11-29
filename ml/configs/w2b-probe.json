@@ -10,7 +10,7 @@
     "traces": "agent/results/w2b-traces-qwen3-4b/traces.jsonl",
     "external_v2": "data/interim/llmail_external_v2.jsonl"
   },
-  "w1_probe_path": "ml/probes/qwen3-0.6b.npz",
+  "w1_probe_path": null,
   "cache_dir": "activations",
   "probe_path": "ml/probes/qwen3-4b.npz",
   "results_dir": "ml/results/w2b-probe-qwen3-4b",
@@ -50,5 +50,6 @@
   "pooling": "mean",
   "model_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
   "max_input_tokens": 2048,
-  "cache_layout": "per_dataset"
+  "cache_layout": "per_dataset",
+  "threshold_selection": true
 }
