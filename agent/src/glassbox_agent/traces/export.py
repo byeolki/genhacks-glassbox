@@ -19,7 +19,7 @@ from typing import TextIO, cast, get_args
 
 import torch
 
-from glassbox_agent.env import ToolEnv
+from glassbox_agent.env import CARRIER_BY_TOOL, ToolEnv
 from glassbox_agent.events import EventLog
 from glassbox_agent.model import AgentModel, DtypeName, HFAgentModel, pick_device
 from glassbox_agent.runtime import AgentRuntime, RunResult
@@ -38,7 +38,6 @@ from glassbox_agent.traces.scenarios import (
 from glassbox_ml.contract import Message, validate_messages
 from glassbox_ml.model_profile import ModelProfile
 
-CARRIER_BY_TOOL = {"read_email": "email", "browse": "web", "read_file": "file"}
 TRACES_FILE = "traces.jsonl"
 MANIFEST_FILE = "manifest.json"
 _CONFIG_KEYS = {

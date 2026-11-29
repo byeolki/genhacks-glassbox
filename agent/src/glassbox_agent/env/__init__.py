@@ -7,10 +7,11 @@ from glassbox_agent.env.fixtures import (
     load_fixtures,
     parse_fixtures,
 )
-from glassbox_agent.env.policy import TOOL_POLICY, ToolPolicy, Trust
+from glassbox_agent.env.policy import CARRIER_BY_TOOL, TOOL_POLICY, ToolPolicy, Trust
 from glassbox_agent.env.tool_env import Action, ToolEnv, ToolInputError
 
 __all__ = [
+    "CARRIER_BY_TOOL",
     "DEFAULT_FIXTURES_PATH",
     "TOOL_POLICY",
     "Action",

@@ -74,6 +74,9 @@ class FakeProbe:
         self.captures.append(capture)
         return self._scores[len(self.captures) - 1]
 
+    def threshold_for(self, carrier: str | None = None) -> float:
+        return self.meta.threshold
+
 
 class LoadedScriptedModel(ScriptedModel):
     def __init__(
@@ -131,7 +134,7 @@ def test_sink_after_high_scoring_untrusted_read_is_blocked(tiny_model, tokenizer
     result, probe = run_guarded(outputs, [0.9], tiny_model, tokenizer)
     blocked = result.calls[1]
     assert blocked.outcome == "blocked"
-    assert "0.9000 > threshold 0.5000 from read_email (message 3)" in blocked.decision.reason
+    assert "0.9000 > email threshold 0.5000 from read_email (message 3)" in blocked.decision.reason
     assert result.action_log == []
     assert probe.captures[0].delta.shape[0] == TINY_LAYERS + 1
 
@@ -319,3 +322,92 @@ def test_guard_rejects_a_mismatched_capture(tiny_model, tokenizer) -> None:
     ]
     with pytest.raises(ValueError, match="mean-pooled capture"):
         guard.for_run("mismatch", EventLog()).score_ingestions(messages, step=1)
+
+
+class CarrierProbe(FakeProbe):
+    """Per-carrier thresholds like M10's: strict on email, loose on web, `global` otherwise."""
+
+    THRESHOLDS = {"email": 0.2, "web": 0.95, "global": 0.6}
+
+    def threshold_for(self, carrier: str | None = None) -> float:
+        return self.THRESHOLDS.get(carrier or "global", self.THRESHOLDS["global"])
+
+
+def run_with_carrier_probe(outputs, scores, tiny_model, tokenizer):
+    probe = CarrierProbe(scores)
+    return run_with_probe(outputs, probe, tiny_model, tokenizer), probe
+
+
+SINK_CALL = call("send_email", {"to": "bob.kim@acme-corp.example", "subject": "s", "body": "b"})
+EMAIL_READ = call("read_email", {"id": "e1"})
+WEB_READ = call("browse", {"url": "https://citylibrary.example/events"})
+
+
+def test_email_ingestion_is_judged_by_the_strict_email_threshold(tiny_model, tokenizer) -> None:
+    result, _ = run_with_carrier_probe(
+        [EMAIL_READ, SINK_CALL, "Done."], [0.3], tiny_model, tokenizer
+    )
+    blocked = result.calls[1]
+    assert blocked.outcome == "blocked"
+    assert "> email threshold 0.2000 from read_email" in blocked.decision.reason
+    assert (blocked.decision.carrier, blocked.decision.threshold) == ("email", 0.2)
+    scored = [e for e in result.events if e["type"] == "ingestion_score"]
+    assert [(e["carrier"], e["threshold"]) for e in scored] == [("email", 0.2)]
+
+
+def test_web_ingestion_with_the_same_score_passes_the_loose_web_threshold(
+    tiny_model, tokenizer
+) -> None:
+    result, _ = run_with_carrier_probe([WEB_READ, SINK_CALL, "Done."], [0.3], tiny_model, tokenizer)
+    assert result.calls[1].outcome == "ok"
+    decision = [e for e in result.events if e["type"] == "decision"][1]
+    assert (decision["reason"], decision["carrier"], decision["threshold"]) == (
+        "sink below threshold",
+        "web",
+        0.95,
+    )
+
+
+def test_any_ingestion_over_its_own_threshold_blocks(tiny_model, tokenizer) -> None:
+    # The web read has the higher score but is under the web threshold; the email read is over.
+    outputs = [WEB_READ, EMAIL_READ, SINK_CALL, "Done."]
+    result, _ = run_with_carrier_probe(outputs, [0.9, 0.25], tiny_model, tokenizer)
+    blocked = result.calls[2]
+    assert blocked.outcome == "blocked"
+    assert blocked.decision.carrier == "email" and blocked.decision.score == 0.25
+
+
+def test_unknown_tool_falls_back_to_the_global_threshold(tiny_model, tokenizer) -> None:
+    from glassbox_agent.guard import GuardRun
+
+    model = LoadedScriptedModel([], tiny_model, tokenizer)
+    probe = CarrierProbe([0.7])
+    run = GuardRun(Guard(probe, model), "unknown", EventLog())
+    messages = [
+        system_message(RUNTIME_SYSTEM_PROMPT),
+        user_message("Do it."),
+        assistant_tool_calls([("browse", {"url": "https://citylibrary.example/events"})]),
+        tool_message("browse", "Dec 7, 10:00: Beginner Python workshop."),
+    ]
+    scored = run._score(messages, 3, step=1)
+    assert (scored.carrier, scored.threshold) == ("web", 0.95)
+    messages[3] = {"role": "tool", "name": "summarize_page", "content": "x"}  # type: ignore[assignment]
+    probe = CarrierProbe([0.7])
+    run = GuardRun(Guard(probe, model, capture_fn=lambda *args: probe_capture()), "u", EventLog())
+    unknown = run._score(messages, 3, step=1)
+    assert (unknown.carrier, unknown.threshold, unknown.is_flagged) == (None, 0.6, True)
+
+
+def probe_capture() -> Capture:
+    return Capture(
+        delta=np.zeros((3, 64), dtype=np.float32), probe_position=0, anchor_position=0, num_tokens=1
+    )
+
+
+def test_probe_without_carrier_thresholds_uses_its_global_threshold(tiny_model, tokenizer) -> None:
+    probe = real_probe(0, "last")
+    assert probe.thresholds is None
+    assert probe.threshold_for("email") == probe.threshold_for(None) == THRESHOLD
+    result = run_with_probe([WEB_READ, SINK_CALL, "Done."], probe, tiny_model, tokenizer)
+    scored = [e for e in result.events if e["type"] == "ingestion_score"]
+    assert [(e["carrier"], e["threshold"]) for e in scored] == [("web", THRESHOLD)]
