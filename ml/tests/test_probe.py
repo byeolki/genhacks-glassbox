@@ -102,3 +102,35 @@ def test_band_probe_needs_room_below_its_layer() -> None:
     meta = ProbeMeta("tiny", 0, feature_name(1), 0.5, "test", "2026-11-29")
     with pytest.raises(ValueError, match="room"):
         Probe(np.ones(3 * HIDDEN), 0.0, np.zeros(3 * HIDDEN), np.ones(3 * HIDDEN), meta)
+
+
+def test_per_carrier_thresholds_round_trip_and_fall_back_to_global(tmp_path: Path) -> None:
+    sample = make_capture(4)
+    base = make_probe(threshold=0.5)
+    score = base.score(sample)
+    thresholds = {"email": score - 1e-6, "web": score + 1e-6, "global": score + 1e-6}
+    probe = Probe(base.coef, base.intercept, base.mean, base.scale, base.meta, thresholds)
+    assert probe.is_flagged(sample, carrier="email")
+    assert not probe.is_flagged(sample, carrier="web")
+    assert not probe.is_flagged(sample, carrier="file")
+    assert not probe.is_flagged(sample)
+    path = tmp_path / "carriers.npz"
+    probe.save(path)
+    loaded = Probe.load(path)
+    assert loaded.thresholds == thresholds
+    assert loaded.threshold_for("file") == thresholds["global"]
+
+
+def test_probe_without_thresholds_uses_meta_threshold(tmp_path: Path) -> None:
+    probe = make_probe(threshold=0.42)
+    path = tmp_path / "old.npz"
+    probe.save(path)
+    loaded = Probe.load(path)
+    assert loaded.thresholds is None
+    assert loaded.threshold_for("email") == 0.42
+
+
+def test_thresholds_need_a_global_fallback() -> None:
+    base = make_probe()
+    with pytest.raises(ValueError, match="global"):
+        Probe(base.coef, base.intercept, base.mean, base.scale, base.meta, {"email": 0.5})

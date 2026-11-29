@@ -168,3 +168,31 @@ def test_mean_pooled_training_uses_content_mean_features(
     sample = MeanPooledCapture(bundle.delta_mean["trace_test"][0], 1, 0, 2)
     logits = training.chosen.params.logits(bundle.delta_mean["trace_test"][:1, 0:3].reshape(1, -1))
     assert probe.score(sample) == pytest.approx(1 / (1 + np.exp(-logits[0])), rel=1e-12)
+
+
+def test_threshold_selection_freezes_carrier_thresholds_and_scores_by_carrier(
+    w1_probe: str,
+    w2a_config_factory: ConfigFactory,
+    w2a_bundle_factory: BundleFactory,
+    tmp_path,
+) -> None:
+    from glassbox_ml.probe import Probe
+    from glassbox_ml.thresholds import GLOBAL, RULES
+    from glassbox_ml.w2a import save_probe, select_thresholds
+
+    config = replace(
+        w2a_config_factory(w1_probe),
+        threshold_selection=True,
+        w1_probe_path=None,
+        probe_path=str(tmp_path / "carrier.npz"),
+    )
+    bundle = w2a_bundle_factory(calibration_seed=100)
+    training, alternatives = run_training(bundle, config)
+    rule, thresholds, report = select_thresholds(bundle, training, config)
+    assert rule == report["chosen"] and rule in RULES
+    assert GLOBAL in thresholds and set(report["rules"]) == set(RULES)
+    probe = Probe.load(save_probe(training, config, thresholds))
+    assert probe.thresholds is not None and set(probe.thresholds) == set(thresholds)
+    body = evaluate_w2a(bundle, training, alternatives, config, thresholds)
+    assert "w1_probe" not in body["headline"]
+    assert body["headline"]["probe"]["trace_test"]["all"]["fpr"] is not None
