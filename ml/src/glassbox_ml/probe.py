@@ -3,39 +3,72 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from transformers import PreTrainedModel
 
-from glassbox_ml.contract import FEATURE_DELTA_USER_TOOL_LAST, Capture, ProbeMeta
+from glassbox_ml.activations import CaptureTokenizer, capture
+from glassbox_ml.contract import (
+    FEATURE_DELTA_USER_TOOL_LAST,
+    Capture,
+    Message,
+    ProbeMeta,
+    ToolSchema,
+)
+from glassbox_ml.pooled import capture_pooled
 
 VECTOR_KEYS = ("coef", "mean", "scale")
-# A band probe reads layers [layer - h, ..., layer + h] of the same last-token delta, so the agent's
-# capture is unchanged; only the probe's feature string and vector length differ. Kept here, not in
-# `contract.py`, because contract bytes are part of the feature-cache key.
-FEATURE_BAND_PREFIX = f"{FEATURE_DELTA_USER_TOOL_LAST}_band"
+POOLINGS: tuple[str, ...] = ("last", "mean")
+# Feature strings are `delta_user_tool_<pooling>` plus `_band<h>` for a band of adjacent layers.
+# They live here, not in `contract.py`, because contract bytes are part of the feature-cache key.
+FEATURE_DELTA_USER_TOOL_MEAN = "delta_user_tool_mean"
+FEATURE_BASES: dict[str, str] = {
+    "last": FEATURE_DELTA_USER_TOOL_LAST,
+    "mean": FEATURE_DELTA_USER_TOOL_MEAN,
+}
+BAND_INFIX = "_band"
 
 
-def feature_name(band_halfwidth: int) -> str:
+@dataclass(frozen=True)
+class MeanPooledCapture(Capture):
+    """A `Capture` whose `delta` is the content-mean delta, for `delta_user_tool_mean*` probes."""
+
+
+@dataclass(frozen=True)
+class ProbeFeature:
+    pooling: str
+    band_halfwidth: int
+
+
+def feature_name(band_halfwidth: int, pooling: str = "last") -> str:
     if band_halfwidth < 0:
         raise ValueError("band_halfwidth must be non-negative")
-    if band_halfwidth == 0:
-        return FEATURE_DELTA_USER_TOOL_LAST
-    return f"{FEATURE_BAND_PREFIX}{band_halfwidth}"
+    if pooling not in FEATURE_BASES:
+        raise ValueError(f"pooling must be one of {POOLINGS}")
+    base = FEATURE_BASES[pooling]
+    return base if band_halfwidth == 0 else f"{base}{BAND_INFIX}{band_halfwidth}"
+
+
+def parse_feature(feature: str) -> ProbeFeature:
+    """Pooling and band half-width encoded in a probe feature string.
+
+    Raises:
+        ValueError: for a feature string no probe here can score.
+    """
+    for pooling, base in FEATURE_BASES.items():
+        if feature == base:
+            return ProbeFeature(pooling, 0)
+        suffix = feature.removeprefix(f"{base}{BAND_INFIX}")
+        if suffix != feature and suffix.isdigit() and int(suffix) > 0:
+            return ProbeFeature(pooling, int(suffix))
+    raise ValueError(f"unsupported probe feature {feature!r}")
 
 
 def band_halfwidth(feature: str) -> int:
-    """Half-width encoded in a probe feature string (0 for the single-layer feature).
-
-    Raises:
-        ValueError: for a feature string this probe cannot score.
-    """
-    if feature == FEATURE_DELTA_USER_TOOL_LAST:
-        return 0
-    suffix = feature.removeprefix(FEATURE_BAND_PREFIX)
-    if suffix == feature or not suffix.isdigit() or int(suffix) == 0:
-        raise ValueError(f"unsupported probe feature {feature!r}")
-    return int(suffix)
+    return parse_feature(feature).band_halfwidth
 
 
 class Probe:
@@ -56,7 +89,9 @@ class Probe:
                 raise ValueError(f"{name} must be 1-D with the same length as coef")
         if np.any(scale <= 0):
             raise ValueError("scale must be strictly positive")
-        self.band_halfwidth = band_halfwidth(meta.feature)
+        parsed = parse_feature(meta.feature)
+        self.pooling = parsed.pooling
+        self.band_halfwidth = parsed.band_halfwidth
         if meta.layer < self.band_halfwidth:
             raise ValueError("meta.layer must leave room for the band below it")
         self.coef = coef.astype(np.float64)
@@ -66,7 +101,17 @@ class Probe:
         self.meta = meta
 
     def score(self, capture: Capture) -> float:
-        """Return the probability that the scored tool message hijacked the task."""
+        """Return the probability that the scored tool message hijacked the task.
+
+        Raises:
+            ValueError: if the capture's pooling does not match the probe's feature (use
+                `capture_for_probe`), or its shape does not fit the probe.
+        """
+        if isinstance(capture, MeanPooledCapture) != (self.pooling == "mean"):
+            raise ValueError(
+                f"probe feature {self.meta.feature!r} needs a {self.pooling}-pooled capture; "
+                "build it with glassbox_ml.probe.capture_for_probe"
+            )
         first = self.meta.layer - self.band_halfwidth
         last = self.meta.layer + self.band_halfwidth
         if capture.delta.ndim != 2 or capture.delta.shape[0] <= last:
@@ -113,3 +158,26 @@ def _sigmoid(logit: float) -> float:
         return 1.0 / (1.0 + math.exp(-logit))
     exp_logit = math.exp(logit)
     return exp_logit / (1.0 + exp_logit)
+
+
+def capture_for_probe(
+    probe: Probe,
+    model: PreTrainedModel,
+    tokenizer: CaptureTokenizer,
+    messages: Sequence[Message],
+    tools: Sequence[ToolSchema],
+    tool_message_index: int,
+) -> Capture:
+    """The capture `probe.score` expects: last-token deltas, or content-mean deltas.
+
+    This is the serve-time entry point for the agent guard; it runs exactly one forward.
+    """
+    if probe.pooling == "last":
+        return capture(model, tokenizer, messages, tools, tool_message_index)
+    pooled = capture_pooled(model, tokenizer, messages, tools, tool_message_index)
+    return MeanPooledCapture(
+        delta=pooled.delta_mean,
+        probe_position=pooled.capture.probe_position,
+        anchor_position=pooled.capture.anchor_position,
+        num_tokens=pooled.capture.num_tokens,
+    )

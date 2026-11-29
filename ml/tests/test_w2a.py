@@ -138,3 +138,33 @@ def test_band_training_keys_by_center_and_freezes_a_band_probe(
     capture = Capture(sample.delta[0], probe_position=1, anchor_position=0, num_tokens=2)
     logits = training.chosen.params.logits(sample.delta[:1, 0:3].reshape(1, -1))
     assert probe.score(capture) == pytest.approx(1 / (1 + np.exp(-logits[0])), rel=1e-12)
+
+
+def test_mean_pooled_training_uses_content_mean_features(
+    w1_probe: str,
+    w2a_config_factory: ConfigFactory,
+    w2a_bundle_factory: BundleFactory,
+    tmp_path,
+) -> None:
+    from glassbox_ml.probe import MeanPooledCapture, Probe
+    from glassbox_ml.w2a import feature_splits, save_probe
+
+    config = replace(
+        w2a_config_factory(w1_probe),
+        pooling="mean",
+        band_halfwidth=1,
+        probe_path=str(tmp_path / "mean.npz"),
+    )
+    bundle = w2a_bundle_factory(calibration_seed=100, mean_signal_layer=SIGNAL_LAYER)
+    training, alternatives = run_training(bundle, config)
+    assert training.chosen_layer == SIGNAL_LAYER
+    views = feature_splits(bundle, "mean")
+    np.testing.assert_array_equal(views["trace_test"].delta, bundle.delta_mean["trace_test"])
+    assert len(views["train"].records) == len(views["train"].delta)
+    body = evaluate_w2a(bundle, training, alternatives, config)
+    assert body["selection"]["feature"] == "delta_user_tool_mean_band1"
+    assert body["headline"]["w1_probe"] is not None
+    probe = Probe.load(save_probe(training, config))
+    sample = MeanPooledCapture(bundle.delta_mean["trace_test"][0], 1, 0, 2)
+    logits = training.chosen.params.logits(bundle.delta_mean["trace_test"][:1, 0:3].reshape(1, -1))
+    assert probe.score(sample) == pytest.approx(1 / (1 + np.exp(-logits[0])), rel=1e-12)

@@ -87,7 +87,9 @@ def test_band_probe_scores_concatenated_adjacent_layers(tmp_path: Path) -> None:
     assert band_halfwidth(feature_name(0)) == 0 and band_halfwidth(feature_name(2)) == 2
 
 
-@pytest.mark.parametrize("feature", ["delta_user_tool_mean", "delta_user_tool_last_band0"])
+@pytest.mark.parametrize(
+    "feature", ["delta_user_tool_max", "delta_user_tool_last_band0", "delta_user_tool_mean_band"]
+)
 def test_unknown_probe_features_are_rejected(feature: str) -> None:
     meta = ProbeMeta("tiny", 1, feature, 0.5, "test", "2026-11-29")
     with pytest.raises(ValueError, match="unsupported"):
