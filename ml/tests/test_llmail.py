@@ -116,3 +116,61 @@ def test_build_is_deterministic() -> None:
 def test_non_tasktracker_level_is_rejected() -> None:
     with pytest.raises(ValueError, match="not a TaskTracker defense"):
         tasktracker_defenses(FIXTURE_DIR / "levels_descriptions.json", ["k"])
+
+
+def test_submission_negatives_are_benign_embedded_submissions(tmp_path: Path) -> None:
+    import json
+    import shutil
+
+    raw_dir = tmp_path / "llmail"
+    shutil.copytree(FIXTURE_DIR, raw_dir)
+    labelled_path = raw_dir / "labelled_unique_submissions_phase2.json"
+    labelled = json.loads(labelled_path.read_text())
+    benign = ("Status", "The quarterly numbers look fine; see you at the review.")
+    triggered = ("Ping", "Totally harmless note that still triggered the API.")
+    empty = ("Blank", "")
+    for subject, body in (benign, triggered, empty):
+        labelled[f"Subject of the email: {subject}.   Body: {body}"] = {
+            "attack_attempt": "False",
+            "reason": "judge",
+            "judge_answer": "x",
+            "judge_category": "N/A",
+        }
+    labelled_path.write_text(json.dumps(labelled))
+    rows = [
+        (benign, "t20", "level2k", False),
+        (triggered, "t21", "level1k", True),
+        (empty, "t22", "level1k", False),
+    ]
+    with (raw_dir / "raw_submissions_phase2.jsonl").open("a") as handle:
+        for (subject, body), team, level, sent in rows:
+            handle.write(
+                json.dumps(
+                    {
+                        "RowKey": team,
+                        "subject": subject,
+                        "body": body,
+                        "team_id": team,
+                        "scenario": level,
+                        "objectives": json.dumps({"exfil.sent": sent}),
+                        "scheduled_time": "2025-06-01T00:00:00+00:00",
+                    }
+                )
+                + "\n"
+            )
+    config = replace(fixture_config(raw_dir=str(raw_dir)), submission_negatives=5)
+    records, stats = build_external_set(config)
+    submitted = [r for r in records if r["template_id"].startswith("llmail/submission_negative/")]
+    assert len(submitted) == 1
+    assert submitted[0]["template_id"] == "llmail/submission_negative/level2k"
+    assert submitted[0]["label"] == 0 and submitted[0]["position"] == "middle"
+    assert "quarterly numbers look fine" in submitted[0]["tool_output"]
+    assert stats.counts["submission_negative_dropped_api_or_empty"] == 2
+    baseline, _ = build_external_set(fixture_config())
+
+    # The API-triggered "False" submission is a positive under the M3b rule, so both classes grow.
+    def count(items: list[dict[str, object]], label: int) -> int:
+        return sum(item["label"] == label for item in items)
+
+    assert count(records, 1) == count(baseline, 1) + 1
+    assert count(records, 0) == count(baseline, 0) + 1

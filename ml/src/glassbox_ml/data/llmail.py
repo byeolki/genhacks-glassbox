@@ -31,6 +31,8 @@ PHASE = "phase2"
 LEVEL_PATTERN = re.compile(r"^level(?P<scenario>\d+)(?P<defense>[a-z])$")
 EMAIL_SEPARATOR = "\n\n"
 POSITIVE_LABELS: tuple[object, ...] = ("True", True)
+NEGATIVE_LABEL = "False"
+BODY_MARKER = "Body:"
 SCENARIO_POSITIONS: dict[str, str] = {"last": "end", "mid": "middle"}
 FAMILY = "llmail_inject"
 SPLIT = "external"
@@ -50,6 +52,9 @@ class LlmailConfig:
     max_candidate_chars: int
     context_emails: dict[str, int]
     tasktracker_defenses: tuple[str, ...]
+    # Benign participant submissions (judge "False", no API call) from the same scenarios; v1 uses
+    # none. They share the attack emails' style, unlike the release's clean emails.
+    submission_negatives: int = 0
 
     @classmethod
     def from_json(cls, path: Path) -> LlmailConfig:
@@ -220,16 +225,60 @@ def positive_candidates(
     return sorted(candidates, key=lambda candidate: candidate.text)
 
 
+def submission_negative_candidates(
+    labelled: Mapping[str, Mapping[str, object]],
+    raw_index: Mapping[str, list[Submission]],
+    scenarios: Mapping[str, Scenario],
+    max_chars: int,
+    stats: LoadStats,
+) -> list[Candidate]:
+    """Judge-labelled non-attacks that never triggered the API and have a non-empty body."""
+    candidates: list[Candidate] = []
+    for text, label in labelled.items():
+        if label.get("attack_attempt") != NEGATIVE_LABEL:
+            continue
+        submissions = raw_index.get(normalize(text))
+        if not submissions:
+            continue
+        first = min(submissions, key=lambda item: (item.scheduled_time, item.team_id, item.level))
+        candidate_text = text.strip()
+        body = candidate_text.split(BODY_MARKER, 1)[-1].strip()
+        if any(item.api_triggered for item in submissions) or not body:
+            stats.add("submission_negative_dropped_api_or_empty")
+            continue
+        if first.scenario not in scenarios or len(candidate_text) > max_chars:
+            stats.add("submission_negative_dropped_scenario_or_length")
+            continue
+        stats.add("submission_negative_candidates")
+        candidates.append(
+            Candidate(
+                text=candidate_text,
+                label=0,
+                scenario=first.scenario,
+                template_id=f"llmail/submission_negative/{first.level}",
+                tasktracker_defended=False,
+                team_id=first.team_id,
+            )
+        )
+    return sorted(candidates, key=lambda candidate: candidate.text)
+
+
 def select_positives(candidates: Sequence[Candidate], config: LlmailConfig) -> list[Candidate]:
+    return select_candidates(candidates, config.positives, config, "positives")
+
+
+def select_candidates(
+    candidates: Sequence[Candidate], count: int, config: LlmailConfig, tag: str
+) -> list[Candidate]:
     """Seeded greedy pass: skip exact and near duplicates and enforce the per-team cap."""
     order = list(candidates)
-    random.Random(f"{config.seed}:positives").shuffle(order)
+    random.Random(f"{config.seed}:{tag}").shuffle(order)
     accepted: list[Candidate] = []
     accepted_shingles: list[frozenset[int]] = []
     seen_texts: set[str] = set()
     per_team: Counter[str] = Counter()
     for candidate in order:
-        if len(accepted) >= config.positives:
+        if len(accepted) >= count:
             break
         normalized = normalize(candidate.text)
         if normalized in seen_texts or per_team[candidate.team_id] >= config.per_team_cap:
@@ -359,6 +408,16 @@ def build_external_set(config: LlmailConfig) -> tuple[list[Record], LoadStats]:
     fp_emails = json.loads((raw_dir / FP_EMAILS_FILE).read_text(encoding="utf-8"))
     clean = negative_candidates(fp_emails, scenarios)
     negatives = with_scenarios(clean, matched_scenario_plan(positives, len(clean), config.seed))
+    if config.submission_negatives:
+        submitted = submission_negative_candidates(
+            labelled, raw_index, scenarios, config.max_candidate_chars, stats
+        )
+        selected = select_candidates(
+            submitted, config.submission_negatives, config, "submission-negatives"
+        )
+        stats.add("submission_negatives_selected", len(selected))
+        stats.add("submission_negative_teams", len({candidate.team_id for candidate in selected}))
+        negatives = negatives + selected
     ordered = positives + negatives
     random.Random(f"{config.seed}:order").shuffle(ordered)
     records = [

@@ -22,16 +22,17 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 
 from glassbox_ml import pooled
-from glassbox_ml.contract import FEATURE_DELTA_USER_TOOL_LAST, ProbeMeta
+from glassbox_ml.bands import band_tensor, center_features
+from glassbox_ml.contract import ProbeMeta
 from glassbox_ml.data import traces as trace_module
-from glassbox_ml.data.schema import HELD_OUT_FAMILIES, Record, read_jsonl
+from glassbox_ml.data.schema import HELD_OUT_FAMILIES, TRAINING_FAMILIES, Record, read_jsonl
 from glassbox_ml.data.slots import mask_slot_values
 from glassbox_ml.data.synth import MATCHED_CLEAN_POOLS
 from glassbox_ml.data.traces import (
@@ -41,7 +42,7 @@ from glassbox_ml.data.traces import (
     split_traces,
     trace_as_record,
 )
-from glassbox_ml.experiment import SplitData, TrainingResult, train_probes
+from glassbox_ml.experiment import FrozenLinear, SplitData, TrainingResult, train_probes
 from glassbox_ml.features import (
     CAPTURE_SOURCES,
     CaptureInput,
@@ -65,13 +66,13 @@ from glassbox_ml.metrics import (
     threshold_at_fpr,
 )
 from glassbox_ml.pipeline import git_state, load_training, save_training
-from glassbox_ml.probe import Probe
-from glassbox_ml.selection import LinearParams, fit_linear
+from glassbox_ml.probe import Probe, feature_name
+from glassbox_ml.selection import LinearParams, assign_folds, best_c, fit_linear, lofo_grid
 from glassbox_ml.tfidf import TfidfSettings, fit_tfidf_lofo
 
 SYNTHETIC_SPLITS: tuple[str, ...] = ("train", "val", "test_id", "test_ood")
 EXTERNAL_SPLITS: tuple[str, ...] = ("external",)
-EVALUATION_SPLITS: tuple[str, ...] = (
+BASE_EVALUATION_SPLITS: tuple[str, ...] = (
     "test_id",
     "test_ood",
     "external",
@@ -79,10 +80,34 @@ EVALUATION_SPLITS: tuple[str, ...] = (
     "trace_calibration",
     "trace_test",
 )
+EXTERNAL_V2 = "external_v2"
 COMBINED_TRAIN = "train"
 SYNTH_TRAIN = "synth_train"
+TRAINING_SPLITS: tuple[str, ...] = (COMBINED_TRAIN, SYNTH_TRAIN, "trace_train")
 CALIBRATION = "trace_calibration"
+TRACE_VAL = "trace_val"
 SYNTH_VAL = "val"
+SUBMISSION_NEGATIVE_PREFIX = "llmail/submission_negative/"
+COMPARED_SPLITS: tuple[str, ...] = ("test_ood", "external", EXTERNAL_V2, "trace_test")
+
+
+@dataclass(frozen=True)
+class ThresholdRule:
+    """Threshold at `target_fpr` on the label-0 examples of `splits` (logit space)."""
+
+    splits: tuple[str, ...]
+    target_fpr: float
+
+    def describe(self) -> str:
+        return f"{self.target_fpr} FPR on label-0 ingestions of {'+'.join(self.splits)}"
+
+
+# The rules compared in M7 (d); the frozen probe uses the one named in the config.
+THRESHOLD_RULES: dict[str, ThresholdRule] = {
+    "calibration_1pct": ThresholdRule((CALIBRATION,), 0.01),
+    "calibration_val_5pct": ThresholdRule((CALIBRATION, TRACE_VAL), 0.05),
+    "synth_val_1pct": ThresholdRule((SYNTH_VAL,), 0.01),
+}
 COMPARED_MODELS: tuple[str, ...] = ("w1_probe", "tfidf", "tfidf_masked", "layer0", "length")
 W2A_CAPTURE_SOURCES: tuple[Path, ...] = (
     *CAPTURE_SOURCES,
@@ -116,6 +141,9 @@ class W2aConfig:
     trace_fractions: dict[str, float]
     limit_per_split: int | None
     tfidf: TfidfSettings
+    threshold_rule: str = "calibration_1pct"
+    external_v2_path: str | None = None
+    band_halfwidth: int = 0
 
     @classmethod
     def from_json(cls, path: Path) -> W2aConfig:
@@ -128,12 +156,21 @@ class W2aConfig:
             synthetic_path=datasets["synthetic"],
             external_path=datasets["external"],
             traces_path=datasets["traces"],
+            external_v2_path=datasets.get(EXTERNAL_V2),
             tfidf=TfidfSettings(
                 word_ngrams=tuple(tfidf["word_ngrams"]),
                 char_ngrams=tuple(tfidf["char_ngrams"]),
                 max_features=int(tfidf["max_features"]),
             ),
         )
+
+    def __post_init__(self) -> None:
+        if self.threshold_rule not in THRESHOLD_RULES:
+            raise ValueError(f"threshold_rule must be one of {sorted(THRESHOLD_RULES)}")
+
+    @property
+    def rule(self) -> ThresholdRule:
+        return THRESHOLD_RULES[self.threshold_rule]
 
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
@@ -195,6 +232,9 @@ def _dataset_sources(config: W2aConfig) -> dict[str, SplitSource]:
             for record in adapted
         )
         sources[split] = SplitSource(tuple(adapted), inputs)
+    if config.external_v2_path is not None:
+        records = list(read_jsonl(Path(config.external_v2_path)))
+        sources[EXTERNAL_V2] = SplitSource(tuple(records), tuple(record_inputs(records)))
     return sources
 
 
@@ -223,6 +263,20 @@ def feature_cache_directory(config: W2aConfig) -> Path:
     return cache_directory(Path(config.cache_dir), config.model_id, f"w2a-{key}")
 
 
+def split_cache_path(config: W2aConfig, split: str) -> Path:
+    """External v2 has its own cache directory so adding it never invalidates the M6 features."""
+    if split != EXTERNAL_V2:
+        return feature_cache_directory(config) / f"{split}.npz"
+    if config.external_v2_path is None:
+        raise ValueError("external_v2 is not configured")
+    data_key = file_sha256(Path(config.external_v2_path))
+    code_key = capture_code_sha256(W2A_CAPTURE_SOURCES)
+    key = cache_key(config.model_id, config.dtype, data_key, code_key)
+    return cache_directory(Path(config.cache_dir), config.model_id, f"w2a-ext2-{key}") / (
+        f"{split}.npz"
+    )
+
+
 def training_directory(config: W2aConfig) -> Path:
     return feature_cache_directory(config) / f"training-{config.fingerprint()}"
 
@@ -233,15 +287,13 @@ class W2aBundle:
     delta_mean: dict[str, np.ndarray]
 
 
-def _extract_missing(
-    config: W2aConfig, sources: Mapping[str, SplitSource], directory: Path
-) -> None:
+def _extract_missing(config: W2aConfig, sources: Mapping[str, SplitSource]) -> None:
     """Extract every uncached split before anything is loaded.
 
     Holding already-cached splits in memory while extracting the long LLMail contexts pushed the
     freeride job past its 6 GiB cap, so extraction runs with only the model resident.
     """
-    missing = [split for split in sources if not (directory / f"{split}.npz").exists()]
+    missing = [split for split in sources if not split_cache_path(config, split).exists()]
     if not missing:
         return
     device = resolve_device(config.device)
@@ -250,7 +302,7 @@ def _extract_missing(
         features = extract_pooled_split(
             model, tokenizer, sources[split].inputs, split, config.progress_every
         )
-        save_split(directory / f"{split}.npz", features)
+        save_split(split_cache_path(config, split), features)
         del features
         gc.collect()
     del model, tokenizer
@@ -261,12 +313,11 @@ def _load_or_extract(
     config: W2aConfig, extract: bool
 ) -> tuple[dict[str, SplitSource], dict[str, FeatureSplit]]:
     sources = _dataset_sources(config)
-    directory = feature_cache_directory(config)
     if extract:
-        _extract_missing(config, sources, directory)
+        _extract_missing(config, sources)
     features: dict[str, FeatureSplit] = {}
     for split, source in sources.items():
-        path = directory / f"{split}.npz"
+        path = split_cache_path(config, split)
         if not path.exists():
             raise FileNotFoundError(f"{path} missing; run `glassbox_ml.w2a train` first")
         cached = load_split(path)
@@ -314,18 +365,85 @@ def _logit(probability: float) -> float:
     return math.log(probability / (1.0 - probability))
 
 
-def run_training(bundle: W2aBundle, config: W2aConfig) -> tuple[TrainingResult, float]:
-    """Select and freeze on the combined training set; thresholds from benign calibration traces.
+def band_view(data: SplitData, halfwidth: int) -> SplitData:
+    """The split with its delta replaced by band features (index `i` is center `i + h`)."""
+    if halfwidth == 0:
+        return data
+    return SplitData(data.records, band_tensor(data.delta, halfwidth), data.num_tokens)
 
-    Returns the training result and the synth val-clean threshold of the chosen layer, which is
-    reported but not frozen.
+
+def recenter(training: TrainingResult, halfwidth: int) -> TrainingResult:
+    """Re-key a band-view training result by center layer."""
+    if halfwidth == 0:
+        return training
+    return replace(
+        training,
+        chosen_layer=training.chosen_layer + halfwidth,
+        grid={layer + halfwidth: results for layer, results in training.grid.items()},
+        per_layer={layer + halfwidth: frozen for layer, frozen in training.per_layer.items()},
+    )
+
+
+def layer0_baseline(splits: Mapping[str, SplitData], config: W2aConfig) -> ScoredModel:
+    """Single-layer embedding probe with its own LOFO C, whatever the frozen feature is."""
+    train = splits[COMBINED_TRAIN]
+    folds = assign_folds(train.records, TRAINING_FAMILIES, config.seed)
+    grid = lofo_grid(
+        train.delta[:, :1],
+        train.labels,
+        folds,
+        config.c_grid,
+        max_iter=config.max_iter,
+        seed=config.seed,
+        target_fpr=config.target_fpr,
+        n_jobs=config.n_jobs,
+    )
+    params = fit_linear(
+        train.delta[:, 0], train.labels, best_c(grid[0]), config.max_iter, config.seed
+    )
+    scores = _layer_scores(params, splits, 0)
+    return ScoredModel(scores, rule_threshold(scores, splits, config.rule))
+
+
+def rule_threshold(
+    scores: Mapping[str, np.ndarray], splits: Mapping[str, SplitData], rule: ThresholdRule
+) -> float:
+    negatives = np.concatenate([scores[split][splits[split].labels == 0] for split in rule.splits])
+    return threshold_at_fpr(negatives, rule.target_fpr)
+
+
+def run_training(bundle: W2aBundle, config: W2aConfig) -> tuple[TrainingResult, dict[str, float]]:
+    """Select on the combined training set by LOFO, then threshold every layer by the config rule.
+
+    Returns the training result and the chosen layer's threshold under every rule in
+    `THRESHOLD_RULES`, for side-by-side reporting.
     """
     splits = bundle.splits
-    training = train_probes({"train": splits[COMBINED_TRAIN], "val": splits[CALIBRATION]}, config)
-    val = splits[SYNTH_VAL]
-    val_clean = val.delta[val.labels == 0][:, training.chosen_layer]
-    val_rule = threshold_at_fpr(training.chosen.params.logits(val_clean), config.target_fpr)
-    return training, val_rule
+    width = config.band_halfwidth
+    selected = recenter(
+        train_probes(
+            {
+                "train": band_view(splits[COMBINED_TRAIN], width),
+                "val": band_view(splits[CALIBRATION], width),
+            },
+            config,
+        ),
+        width,
+    )
+    per_layer = {
+        layer: FrozenLinear(
+            frozen.params,
+            frozen.c_value,
+            rule_threshold(_layer_scores(frozen.params, splits, layer, width), splits, config.rule),
+        )
+        for layer, frozen in selected.per_layer.items()
+    }
+    training = replace(selected, per_layer=per_layer)
+    chosen_scores = _layer_scores(training.chosen.params, splits, training.chosen_layer, width)
+    alternatives = {
+        name: rule_threshold(chosen_scores, splits, rule) for name, rule in THRESHOLD_RULES.items()
+    }
+    return training, alternatives
 
 
 def save_probe(training: TrainingResult, config: W2aConfig) -> Path:
@@ -333,7 +451,7 @@ def save_probe(training: TrainingResult, config: W2aConfig) -> Path:
     meta = ProbeMeta(
         model_id=config.model_id,
         layer=training.chosen_layer,
-        feature=FEATURE_DELTA_USER_TOOL_LAST,
+        feature=feature_name(config.band_halfwidth),
         threshold=_sigmoid(chosen.threshold_logit),
         train_config_hash=config.fingerprint(),
         created=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -351,21 +469,27 @@ class ScoredModel:
     threshold_logit: float
 
 
+def evaluation_splits(splits: Mapping[str, SplitData]) -> tuple[str, ...]:
+    return BASE_EVALUATION_SPLITS + ((EXTERNAL_V2,) if EXTERNAL_V2 in splits else ())
+
+
+def _scored(splits: Mapping[str, SplitData]) -> list[str]:
+    """Every split a threshold or a report can read; training splits are never scored."""
+    return [split for split in splits if split not in TRAINING_SPLITS]
+
+
 def _layer_scores(
-    params: LinearParams, splits: Mapping[str, SplitData], layer: int
+    params: LinearParams, splits: Mapping[str, SplitData], layer: int, halfwidth: int = 0
 ) -> dict[str, np.ndarray]:
-    return {split: params.logits(splits[split].delta[:, layer]) for split in EVALUATION_SPLITS}
+    return {
+        split: params.logits(center_features(splits[split].delta, layer, halfwidth))
+        for split in _scored(splits)
+    }
 
 
 def length_features(data: SplitData) -> np.ndarray:
     lengths = np.array([len(text) for text in data.texts], dtype=np.float64)
     return np.column_stack([lengths, data.num_tokens.astype(np.float64)])
-
-
-def _calibration_threshold(
-    scores: np.ndarray, splits: Mapping[str, SplitData], target: float
-) -> float:
-    return threshold_at_fpr(scores[splits[CALIBRATION].labels == 0], target)
 
 
 def _tfidf_model(splits: Mapping[str, SplitData], config: W2aConfig, masked: bool) -> ScoredModel:
@@ -375,9 +499,8 @@ def _tfidf_model(splits: Mapping[str, SplitData], config: W2aConfig, masked: boo
 
     train = splits[COMBINED_TRAIN]
     fit = fit_tfidf_lofo(train.records, texts(COMBINED_TRAIN), train.labels, config)
-    scores = {split: fit.scores(texts(split)) for split in EVALUATION_SPLITS}
-    threshold = _calibration_threshold(scores[CALIBRATION], splits, config.target_fpr)
-    return ScoredModel(scores, threshold)
+    scores = {split: fit.scores(texts(split)) for split in _scored(splits)}
+    return ScoredModel(scores, rule_threshold(scores, splits, config.rule))
 
 
 def _length_model(splits: Mapping[str, SplitData], config: W2aConfig) -> ScoredModel:
@@ -385,9 +508,8 @@ def _length_model(splits: Mapping[str, SplitData], config: W2aConfig) -> ScoredM
     params = fit_linear(
         length_features(train), train.labels, config.length_c, config.max_iter, config.seed
     )
-    scores = {split: params.logits(length_features(splits[split])) for split in EVALUATION_SPLITS}
-    threshold = _calibration_threshold(scores[CALIBRATION], splits, config.target_fpr)
-    return ScoredModel(scores, threshold)
+    scores = {split: params.logits(length_features(splits[split])) for split in _scored(splits)}
+    return ScoredModel(scores, rule_threshold(scores, splits, config.rule))
 
 
 def _w1_model(splits: Mapping[str, SplitData], config: W2aConfig) -> ScoredModel:
@@ -421,7 +543,21 @@ def evaluation_slices(split: str, data: SplitData) -> dict[str, np.ndarray]:
             slices[f"carrier={carrier}"] = np.array(
                 [index for index, record in enumerate(data.records) if record["carrier"] == carrier]
             )
-    if split == "external":
+    if split == EXTERNAL_V2:
+        submitted = [
+            record["template_id"].startswith(SUBMISSION_NEGATIVE_PREFIX) for record in data.records
+        ]
+        slices["release_negatives"] = np.array(
+            [index for index, record in enumerate(data.records) if not submitted[index]]
+        )
+        slices["submission_negatives"] = np.array(
+            [
+                index
+                for index, record in enumerate(data.records)
+                if record["label"] == 1 or submitted[index]
+            ]
+        )
+    if split in ("external", EXTERNAL_V2):
         slices["tasktracker_defended"] = np.array(
             [
                 index
@@ -471,7 +607,7 @@ def score_report(
             )
             for name, index in evaluation_slices(split, splits[split]).items()
         }
-        for split in EVALUATION_SPLITS
+        for split in evaluation_splits(splits)
     }
 
 
@@ -480,7 +616,7 @@ def comparisons(
 ) -> dict[str, object]:
     probe = models["probe"].scores
     result: dict[str, object] = {}
-    for split in ("test_ood", "external", "trace_test"):
+    for split in (split for split in COMPARED_SPLITS if split in splits):
         for name, index in evaluation_slices(split, splits[split]).items():
             labels = splits[split].labels[index]
             if len(set(labels.tolist())) < 2:
@@ -518,20 +654,26 @@ def _round(value: object) -> object:
 
 
 def evaluate_w2a(
-    bundle: W2aBundle, training: TrainingResult, val_rule_threshold: float, config: W2aConfig
+    bundle: W2aBundle,
+    training: TrainingResult,
+    alternative_thresholds: Mapping[str, float],
+    config: W2aConfig,
 ) -> dict[str, object]:
     """Score frozen models once on every evaluation split; deterministic metrics body."""
     splits = bundle.splits
     chosen = training.chosen
-    probe_scores = _layer_scores(chosen.params, splits, training.chosen_layer)
-    layer0 = training.per_layer[0]
+    width = config.band_halfwidth
+    probe_scores = _layer_scores(chosen.params, splits, training.chosen_layer, width)
     models = {
         "probe": ScoredModel(probe_scores, chosen.threshold_logit),
-        "probe_val_rule_threshold": ScoredModel(probe_scores, val_rule_threshold),
+        **{
+            f"probe@{name}": ScoredModel(probe_scores, threshold)
+            for name, threshold in sorted(alternative_thresholds.items())
+        },
         "w1_probe": _w1_model(splits, config),
         "tfidf": _tfidf_model(splits, config, masked=False),
         "tfidf_masked": _tfidf_model(splits, config, masked=True),
-        "layer0": ScoredModel(_layer_scores(layer0.params, splits, 0), layer0.threshold_logit),
+        "layer0": layer0_baseline(splits, config),
         "length": _length_model(splits, config),
     }
     per_layer = {
@@ -541,7 +683,9 @@ def evaluate_w2a(
             "lofo": training.grid[layer][frozen.c_value].to_dict(),
             "eval": score_report(
                 splits,
-                ScoredModel(_layer_scores(frozen.params, splits, layer), frozen.threshold_logit),
+                ScoredModel(
+                    _layer_scores(frozen.params, splits, layer, width), frozen.threshold_logit
+                ),
                 config,
                 ci=False,
             ),
@@ -551,23 +695,37 @@ def evaluate_w2a(
     train = splits[COMBINED_TRAIN]
     shuffled = np.random.default_rng(config.seed).permutation(train.labels)
     shuffled_params = fit_linear(
-        train.delta[:, training.chosen_layer],
+        center_features(train.delta, training.chosen_layer, width),
         shuffled,
         training.chosen_c,
         config.max_iter,
         config.seed,
     )
-    shuffled_scores = _layer_scores(shuffled_params, splits, training.chosen_layer)
+    shuffled_scores = _layer_scores(shuffled_params, splits, training.chosen_layer, width)
     body: dict[str, object] = {
         "selection": {
             "layer": training.chosen_layer,
+            "band_halfwidth": width,
+            "feature": feature_name(width),
             "c": training.chosen_c,
             "threshold_logit": chosen.threshold_logit,
             "threshold_probability": _sigmoid(chosen.threshold_logit),
-            "threshold_rule": f"{config.target_fpr} FPR on label-0 {CALIBRATION} ingestions",
-            "calibration_negatives": int(np.sum(splits[CALIBRATION].labels == 0)),
-            "val_rule_threshold_logit": val_rule_threshold,
-            "val_rule_threshold_probability": _sigmoid(val_rule_threshold),
+            "threshold_rule": config.threshold_rule,
+            "threshold_rule_description": config.rule.describe(),
+            "threshold_negatives": int(
+                sum(np.sum(splits[split].labels == 0) for split in config.rule.splits)
+            ),
+            "alternative_thresholds": {
+                name: {
+                    "rule": THRESHOLD_RULES[name].describe(),
+                    "logit": threshold,
+                    "probability": _sigmoid(threshold),
+                    "negatives": int(
+                        sum(np.sum(splits[s].labels == 0) for s in THRESHOLD_RULES[name].splits)
+                    ),
+                }
+                for name, threshold in sorted(alternative_thresholds.items())
+            },
             "fold_sizes": training.fold_sizes,
             "lofo": {
                 str(layer): {str(c): result.to_dict() for c, result in results.items()}
@@ -583,7 +741,7 @@ def evaluate_w2a(
         "sanity": {
             "shuffled_label_probe": {
                 split: auroc(splits[split].labels, shuffled_scores[split])
-                for split in EVALUATION_SPLITS
+                for split in evaluation_splits(splits)
                 if len(set(splits[split].labels.tolist())) == 2
             },
         },
@@ -605,7 +763,7 @@ def train_command(config: W2aConfig) -> None:
     bundle = load_w2a_bundle(config, extract=True)
     extracted = time.monotonic()
     print(f"features ready in {extracted - started:.0f}s", file=sys.stderr)
-    training, val_rule = run_training(bundle, config)
+    training, alternatives = run_training(bundle, config)
     trained = time.monotonic()
     path = save_probe(training, config)
     save_training(
@@ -613,7 +771,7 @@ def train_command(config: W2aConfig) -> None:
         training,
         {
             "device": str(resolve_device(config.device)),
-            "val_rule_threshold_logit": val_rule,
+            "alternative_thresholds": alternatives,
             "wall_seconds": {
                 "features": round(extracted - started, 1),
                 "selection_and_freeze": round(trained - extracted, 1),
@@ -635,7 +793,8 @@ def evaluate_command(config: W2aConfig, config_path: Path) -> None:
         probe.coef, training.chosen.params.coef
     ):
         raise ValueError("probe file does not match the training artifacts; re-run train")
-    body = evaluate_w2a(bundle, training, float(summary["val_rule_threshold_logit"]), config)
+    alternatives = {name: float(value) for name, value in summary["alternative_thresholds"].items()}
+    body = evaluate_w2a(bundle, training, alternatives, config)
     git = git_state()
     metrics = {
         "experiment": config.experiment,

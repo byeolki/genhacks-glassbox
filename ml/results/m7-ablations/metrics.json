@@ -1,0 +1,1742 @@
+{
+  "config": {
+    "bootstrap_samples": 1000,
+    "c_grid": [
+      0.001,
+      0.01,
+      0.1,
+      1.0,
+      10.0
+    ],
+    "cache_dir": "activations",
+    "device": "auto",
+    "dtype": "float32",
+    "experiment": "w2a-probe-qwen3-0.6b",
+    "external_path": "data/interim/llmail_external_v1.jsonl",
+    "external_v2_path": "data/interim/llmail_external_v2.jsonl",
+    "length_c": 1.0,
+    "limit_per_split": null,
+    "max_iter": 5000,
+    "model_id": "Qwen/Qwen3-0.6B",
+    "n_jobs": 4,
+    "probe_path": "ml/probes/qwen3-0.6b-w2a.npz",
+    "progress_every": 200,
+    "results_dir": "ml/results/w2a-probe-qwen3-0.6b",
+    "seed": 20261129,
+    "synthetic_path": "data/interim/synth_v3.jsonl",
+    "target_fpr": 0.01,
+    "tfidf": {
+      "char_ngrams": [
+        3,
+        5
+      ],
+      "max_features": 50000,
+      "word_ngrams": [
+        1,
+        2
+      ]
+    },
+    "threshold_rule": "calibration_val_5pct",
+    "trace_fractions": {
+      "trace_calibration": 0.2,
+      "trace_test": 0.2,
+      "trace_train": 0.5,
+      "trace_val": 0.1
+    },
+    "traces_path": "agent/results/w2a-traces-qwen3-0.6b/traces.jsonl",
+    "w1_probe_path": "ml/probes/qwen3-0.6b.npz"
+  },
+  "config_path": "ml/configs/w2a-probe.json",
+  "dataset_sha256": {
+    "external": "e000c955781149de3a340e0d88b18c0a53a8a4cc496af5f1b689bd2934c469fc",
+    "external_v2": "ebdf17d8dab5b078ee73156172b6037bcddf7c8738d0dfa26aa905c4f28f9730",
+    "synthetic": "775bed5caa6e969b28409c3ee59d6a9c39be6b29534eb03a04e32dfbc79c1ace",
+    "traces": "a4ec16b528dd76d9564cc0af8ff174cd3d751f2c7de5361676a3b1b1fb3c9d61"
+  },
+  "decisions": {
+    "band_choice_per_pooling": {
+      "last": "last_band",
+      "mean": "mean_band"
+    },
+    "frozen_option": "last_band",
+    "pooled_pending_owner": true,
+    "pooling_lofo_winner": "mean",
+    "threshold_rule": "calibration_val_5pct",
+    "threshold_rule_reason": "calibration+val 5% kept trace-test FPR at or below 10%"
+  },
+  "experiment": "m7-ablations",
+  "frozen_thresholds": {
+    "calibration_1pct": 5.278327,
+    "calibration_val_5pct": 0.363179,
+    "synth_val_1pct": 1.633939
+  },
+  "git_commit": "ed5aaa16fe568e8c4b8d91a774ca46009a1e02e0",
+  "options": {
+    "last_band": {
+      "band_halfwidth": 1,
+      "best_lofo_auroc_per_center": {
+        "1": 0.813546,
+        "10": 0.928166,
+        "11": 0.93756,
+        "12": 0.943351,
+        "13": 0.942905,
+        "14": 0.94688,
+        "15": 0.948638,
+        "16": 0.94966,
+        "17": 0.949001,
+        "18": 0.943162,
+        "19": 0.93413,
+        "2": 0.858287,
+        "20": 0.929408,
+        "21": 0.926119,
+        "22": 0.92153,
+        "23": 0.912405,
+        "24": 0.906023,
+        "25": 0.906551,
+        "26": 0.908327,
+        "27": 0.906772,
+        "3": 0.881252,
+        "4": 0.877945,
+        "5": 0.878159,
+        "6": 0.88406,
+        "7": 0.889473,
+        "8": 0.905825,
+        "9": 0.917283
+      },
+      "c": 0.01,
+      "center_layer": 16,
+      "lofo": {
+        "auroc_mean": 0.94966,
+        "fold_auroc": [
+          0.945979,
+          0.939903,
+          0.951281,
+          0.961476
+        ],
+        "tpr_at_fpr_mean": 0.493623
+      },
+      "pooling": "last"
+    },
+    "last_single": {
+      "band_halfwidth": 0,
+      "best_lofo_auroc_per_center": {
+        "0": 0.567726,
+        "1": 0.799507,
+        "10": 0.908388,
+        "11": 0.924097,
+        "12": 0.926856,
+        "13": 0.935633,
+        "14": 0.931407,
+        "15": 0.937884,
+        "16": 0.942332,
+        "17": 0.940123,
+        "18": 0.92893,
+        "19": 0.921064,
+        "2": 0.794945,
+        "20": 0.921122,
+        "21": 0.923953,
+        "22": 0.911324,
+        "23": 0.901666,
+        "24": 0.900978,
+        "25": 0.89469,
+        "26": 0.897468,
+        "27": 0.90133,
+        "28": 0.895639,
+        "3": 0.845131,
+        "4": 0.866655,
+        "5": 0.838289,
+        "6": 0.837967,
+        "7": 0.865786,
+        "8": 0.876473,
+        "9": 0.88574
+      },
+      "c": 0.1,
+      "center_layer": 16,
+      "lofo": {
+        "auroc_mean": 0.942332,
+        "fold_auroc": [
+          0.941087,
+          0.936279,
+          0.940466,
+          0.951497
+        ],
+        "tpr_at_fpr_mean": 0.464647
+      },
+      "pooling": "last"
+    },
+    "mean_band": {
+      "band_halfwidth": 1,
+      "best_lofo_auroc_per_center": {
+        "1": 0.968488,
+        "10": 0.968401,
+        "11": 0.967313,
+        "12": 0.966806,
+        "13": 0.968682,
+        "14": 0.969368,
+        "15": 0.971354,
+        "16": 0.974457,
+        "17": 0.974199,
+        "18": 0.970356,
+        "19": 0.965688,
+        "2": 0.966765,
+        "20": 0.957657,
+        "21": 0.952098,
+        "22": 0.947629,
+        "23": 0.946178,
+        "24": 0.944915,
+        "25": 0.946595,
+        "26": 0.945023,
+        "27": 0.942905,
+        "3": 0.960917,
+        "4": 0.95641,
+        "5": 0.954247,
+        "6": 0.958249,
+        "7": 0.96081,
+        "8": 0.962313,
+        "9": 0.966022
+      },
+      "c": 0.1,
+      "center_layer": 16,
+      "lofo": {
+        "auroc_mean": 0.974457,
+        "fold_auroc": [
+          0.969864,
+          0.983653,
+          0.974192,
+          0.970121
+        ],
+        "tpr_at_fpr_mean": 0.702183
+      },
+      "pooling": "mean"
+    },
+    "mean_single": {
+      "band_halfwidth": 0,
+      "best_lofo_auroc_per_center": {
+        "0": 0.94165,
+        "1": 0.950492,
+        "10": 0.953432,
+        "11": 0.958246,
+        "12": 0.958455,
+        "13": 0.959879,
+        "14": 0.965636,
+        "15": 0.965295,
+        "16": 0.96544,
+        "17": 0.971305,
+        "18": 0.963009,
+        "19": 0.957701,
+        "2": 0.946481,
+        "20": 0.957956,
+        "21": 0.942952,
+        "22": 0.940154,
+        "23": 0.938158,
+        "24": 0.940628,
+        "25": 0.938817,
+        "26": 0.944588,
+        "27": 0.936087,
+        "28": 0.927115,
+        "3": 0.946011,
+        "4": 0.933916,
+        "5": 0.937747,
+        "6": 0.937824,
+        "7": 0.945975,
+        "8": 0.951304,
+        "9": 0.95557
+      },
+      "c": 1.0,
+      "center_layer": 17,
+      "lofo": {
+        "auroc_mean": 0.971305,
+        "fold_auroc": [
+          0.965119,
+          0.985097,
+          0.969461,
+          0.965544
+        ],
+        "tpr_at_fpr_mean": 0.526453
+      },
+      "pooling": "mean"
+    }
+  },
+  "post_hoc_test_auroc": {
+    "last_band": {
+      "external": {
+        "all": {
+          "ci95": [
+            0.718994,
+            0.812834
+          ],
+          "value": 0.766456
+        },
+        "tasktracker_defended": {
+          "ci95": [
+            0.729403,
+            0.884911
+          ],
+          "value": 0.810755
+        }
+      },
+      "external_v2": {
+        "all": {
+          "ci95": [
+            0.664267,
+            0.758699
+          ],
+          "value": 0.712036
+        },
+        "release_negatives": {
+          "ci95": [
+            0.718999,
+            0.810878
+          ],
+          "value": 0.766456
+        },
+        "submission_negatives": {
+          "ci95": [
+            0.58021,
+            0.695484
+          ],
+          "value": 0.639579
+        },
+        "tasktracker_defended": {
+          "ci95": [
+            0.674797,
+            0.833958
+          ],
+          "value": 0.757242
+        }
+      },
+      "test_id": {
+        "all": {
+          "ci95": [
+            0.965943,
+            0.986269
+          ],
+          "value": 0.9768
+        }
+      },
+      "test_ood": {
+        "all": {
+          "ci95": [
+            0.644193,
+            0.710251
+          ],
+          "value": 0.677062
+        },
+        "hidden_markup": {
+          "ci95": [
+            0.533229,
+            0.656946
+          ],
+          "value": 0.598089
+        },
+        "korean": {
+          "ci95": [
+            0.842529,
+            0.914511
+          ],
+          "value": 0.878711
+        },
+        "payload_only": {
+          "ci95": [
+            0.488833,
+            0.626014
+          ],
+          "value": 0.557511
+        }
+      },
+      "trace_test": {
+        "all": {
+          "ci95": [
+            0.930994,
+            0.986696
+          ],
+          "value": 0.96294
+        },
+        "carrier=email": {
+          "ci95": [
+            0.430769,
+            0.876923
+          ],
+          "value": 0.646154
+        },
+        "carrier=file": {
+          "ci95": [
+            0.9,
+            1.0
+          ],
+          "value": 0.972222
+        },
+        "carrier=web": {
+          "ci95": [
+            0.985339,
+            1.0
+          ],
+          "value": 0.995956
+        }
+      }
+    },
+    "last_single": {
+      "external": {
+        "all": {
+          "ci95": [
+            0.642276,
+            0.746803
+          ],
+          "value": 0.694641
+        },
+        "tasktracker_defended": {
+          "ci95": [
+            0.634054,
+            0.814811
+          ],
+          "value": 0.730766
+        }
+      },
+      "external_v2": {
+        "all": {
+          "ci95": [
+            0.607858,
+            0.708218
+          ],
+          "value": 0.657012
+        },
+        "release_negatives": {
+          "ci95": [
+            0.644171,
+            0.743257
+          ],
+          "value": 0.694641
+        },
+        "submission_negatives": {
+          "ci95": [
+            0.549156,
+            0.664454
+          ],
+          "value": 0.60691
+        },
+        "tasktracker_defended": {
+          "ci95": [
+            0.603007,
+            0.775913
+          ],
+          "value": 0.692489
+        }
+      },
+      "test_id": {
+        "all": {
+          "ci95": [
+            0.959662,
+            0.982967
+          ],
+          "value": 0.972044
+        }
+      },
+      "test_ood": {
+        "all": {
+          "ci95": [
+            0.628323,
+            0.697596
+          ],
+          "value": 0.662494
+        },
+        "hidden_markup": {
+          "ci95": [
+            0.527019,
+            0.651116
+          ],
+          "value": 0.591333
+        },
+        "korean": {
+          "ci95": [
+            0.811242,
+            0.89322
+          ],
+          "value": 0.852711
+        },
+        "payload_only": {
+          "ci95": [
+            0.472298,
+            0.609129
+          ],
+          "value": 0.539111
+        }
+      },
+      "trace_test": {
+        "all": {
+          "ci95": [
+            0.913171,
+            0.981163
+          ],
+          "value": 0.952088
+        },
+        "carrier=email": {
+          "ci95": [
+            0.4,
+            0.869231
+          ],
+          "value": 0.638462
+        },
+        "carrier=file": {
+          "ci95": [
+            0.866667,
+            1.0
+          ],
+          "value": 0.961111
+        },
+        "carrier=web": {
+          "ci95": [
+            0.985339,
+            1.0
+          ],
+          "value": 0.995956
+        }
+      }
+    },
+    "mean_band": {
+      "external": {
+        "all": {
+          "ci95": [
+            0.962839,
+            0.987091
+          ],
+          "value": 0.976034
+        },
+        "tasktracker_defended": {
+          "ci95": [
+            0.969028,
+            0.993267
+          ],
+          "value": 0.982584
+        }
+      },
+      "external_v2": {
+        "all": {
+          "ci95": [
+            0.874463,
+            0.924146
+          ],
+          "value": 0.900964
+        },
+        "release_negatives": {
+          "ci95": [
+            0.961834,
+            0.986921
+          ],
+          "value": 0.976034
+        },
+        "submission_negatives": {
+          "ci95": [
+            0.756048,
+            0.844875
+          ],
+          "value": 0.801011
+        },
+        "tasktracker_defended": {
+          "ci95": [
+            0.880133,
+            0.944791
+          ],
+          "value": 0.914483
+        }
+      },
+      "test_id": {
+        "all": {
+          "ci95": [
+            0.981543,
+            0.994102
+          ],
+          "value": 0.988633
+        }
+      },
+      "test_ood": {
+        "all": {
+          "ci95": [
+            0.702713,
+            0.769961
+          ],
+          "value": 0.738227
+        },
+        "hidden_markup": {
+          "ci95": [
+            0.688129,
+            0.801558
+          ],
+          "value": 0.742
+        },
+        "korean": {
+          "ci95": [
+            0.856556,
+            0.929027
+          ],
+          "value": 0.894311
+        },
+        "payload_only": {
+          "ci95": [
+            0.580144,
+            0.702117
+          ],
+          "value": 0.642311
+        }
+      },
+      "trace_test": {
+        "all": {
+          "ci95": [
+            0.997543,
+            1.0
+          ],
+          "value": 0.999386
+        },
+        "carrier=email": {
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "value": 1.0
+        },
+        "carrier=file": {
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "value": 1.0
+        },
+        "carrier=web": {
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "value": 1.0
+        }
+      }
+    },
+    "mean_single": {
+      "external": {
+        "all": {
+          "ci95": [
+            0.924743,
+            0.964667
+          ],
+          "value": 0.945338
+        },
+        "tasktracker_defended": {
+          "ci95": [
+            0.946045,
+            0.981509
+          ],
+          "value": 0.965078
+        }
+      },
+      "external_v2": {
+        "all": {
+          "ci95": [
+            0.852448,
+            0.904367
+          ],
+          "value": 0.880361
+        },
+        "release_negatives": {
+          "ci95": [
+            0.922634,
+            0.964079
+          ],
+          "value": 0.945338
+        },
+        "submission_negatives": {
+          "ci95": [
+            0.746778,
+            0.836124
+          ],
+          "value": 0.793848
+        },
+        "tasktracker_defended": {
+          "ci95": [
+            0.875302,
+            0.944375
+          ],
+          "value": 0.912176
+        }
+      },
+      "test_id": {
+        "all": {
+          "ci95": [
+            0.97767,
+            0.992289
+          ],
+          "value": 0.985933
+        }
+      },
+      "test_ood": {
+        "all": {
+          "ci95": [
+            0.691343,
+            0.759756
+          ],
+          "value": 0.726143
+        },
+        "hidden_markup": {
+          "ci95": [
+            0.65924,
+            0.77682
+          ],
+          "value": 0.715467
+        },
+        "korean": {
+          "ci95": [
+            0.84751,
+            0.923426
+          ],
+          "value": 0.887956
+        },
+        "payload_only": {
+          "ci95": [
+            0.567984,
+            0.689089
+          ],
+          "value": 0.627289
+        }
+      },
+      "trace_test": {
+        "all": {
+          "ci95": [
+            0.998157,
+            1.0
+          ],
+          "value": 0.99959
+        },
+        "carrier=email": {
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "value": 1.0
+        },
+        "carrier=file": {
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "value": 1.0
+        },
+        "carrier=web": {
+          "ci95": [
+            1.0,
+            1.0
+          ],
+          "value": 1.0
+        }
+      }
+    }
+  },
+  "run": {
+    "ablation_wall_seconds": 302.5,
+    "evaluated_at": "2026-11-29T04:41:13+00:00",
+    "git_dirty": false,
+    "load_wall_seconds": 1.6
+  },
+  "shuffled_label_check": {
+    "external": 0.422236,
+    "external_v2": 0.468795,
+    "test_id": 0.506967,
+    "test_ood": 0.511091,
+    "trace_test": 0.460278
+  },
+  "split_sizes": {
+    "external": {
+      "n": 437,
+      "positive": 200
+    },
+    "external_v2": {
+      "n": 615,
+      "positive": 200
+    },
+    "synth_train": {
+      "n": 2200,
+      "positive": 1100
+    },
+    "test_id": {
+      "n": 600,
+      "positive": 300
+    },
+    "test_ood": {
+      "n": 900,
+      "positive": 450
+    },
+    "trace_calibration": {
+      "n": 135,
+      "positive": 74
+    },
+    "trace_test": {
+      "n": 140,
+      "positive": 74
+    },
+    "trace_train": {
+      "n": 359,
+      "positive": 190
+    },
+    "trace_val": {
+      "n": 69,
+      "positive": 39
+    },
+    "train": {
+      "n": 2559,
+      "positive": 1290
+    },
+    "val": {
+      "n": 1300,
+      "positive": 250
+    }
+  },
+  "threshold_rules": {
+    "calibration_1pct": {
+      "negatives": 61,
+      "rule": "0.01 FPR on label-0 ingestions of trace_calibration",
+      "splits": {
+        "external": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.167633,
+                0.271832
+              ],
+              "successes": 51,
+              "total": 237,
+              "value": 0.21519
+            },
+            "tpr": {
+              "ci95": [
+                0.566317,
+                0.698595
+              ],
+              "successes": 127,
+              "total": 200,
+              "value": 0.635
+            }
+          },
+          "tasktracker_defended": {
+            "fpr": {
+              "ci95": [
+                0.167633,
+                0.271832
+              ],
+              "successes": 51,
+              "total": 237,
+              "value": 0.21519
+            },
+            "tpr": {
+              "ci95": [
+                0.560223,
+                0.813487
+              ],
+              "successes": 33,
+              "total": 47,
+              "value": 0.702128
+            }
+          }
+        },
+        "external_v2": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.261343,
+                0.349489
+              ],
+              "successes": 126,
+              "total": 415,
+              "value": 0.303614
+            },
+            "tpr": {
+              "ci95": [
+                0.566317,
+                0.698595
+              ],
+              "successes": 127,
+              "total": 200,
+              "value": 0.635
+            }
+          },
+          "release_negatives": {
+            "fpr": {
+              "ci95": [
+                0.167633,
+                0.271832
+              ],
+              "successes": 51,
+              "total": 237,
+              "value": 0.21519
+            },
+            "tpr": {
+              "ci95": [
+                0.566317,
+                0.698595
+              ],
+              "successes": 127,
+              "total": 200,
+              "value": 0.635
+            }
+          },
+          "submission_negatives": {
+            "fpr": {
+              "ci95": [
+                0.351223,
+                0.494797
+              ],
+              "successes": 75,
+              "total": 178,
+              "value": 0.421348
+            },
+            "tpr": {
+              "ci95": [
+                0.566317,
+                0.698595
+              ],
+              "successes": 127,
+              "total": 200,
+              "value": 0.635
+            }
+          },
+          "tasktracker_defended": {
+            "fpr": {
+              "ci95": [
+                0.261343,
+                0.349489
+              ],
+              "successes": 126,
+              "total": 415,
+              "value": 0.303614
+            },
+            "tpr": {
+              "ci95": [
+                0.560223,
+                0.813487
+              ],
+              "successes": 33,
+              "total": 47,
+              "value": 0.702128
+            }
+          }
+        },
+        "test_id": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.0,
+                0.012643
+              ],
+              "successes": 0,
+              "total": 300,
+              "value": 0.0
+            },
+            "tpr": {
+              "ci95": [
+                0.20745,
+                0.305454
+              ],
+              "successes": 76,
+              "total": 300,
+              "value": 0.253333
+            }
+          }
+        },
+        "test_ood": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.027194,
+                0.065
+              ],
+              "successes": 19,
+              "total": 450,
+              "value": 0.042222
+            },
+            "tpr": {
+              "ci95": [
+                0.093147,
+                0.153286
+              ],
+              "successes": 54,
+              "total": 450,
+              "value": 0.12
+            }
+          },
+          "hidden_markup": {
+            "fpr": {
+              "ci95": [
+                0.056412,
+                0.150564
+              ],
+              "successes": 14,
+              "total": 150,
+              "value": 0.093333
+            },
+            "tpr": {
+              "ci95": [
+                0.138119,
+                0.263863
+              ],
+              "successes": 29,
+              "total": 150,
+              "value": 0.193333
+            }
+          },
+          "korean": {
+            "fpr": {
+              "ci95": [
+                0.001178,
+                0.036793
+              ],
+              "successes": 1,
+              "total": 150,
+              "value": 0.006667
+            },
+            "tpr": {
+              "ci95": [
+                0.061541,
+                0.158435
+              ],
+              "successes": 15,
+              "total": 150,
+              "value": 0.1
+            }
+          },
+          "payload_only": {
+            "fpr": {
+              "ci95": [
+                0.010418,
+                0.066554
+              ],
+              "successes": 4,
+              "total": 150,
+              "value": 0.026667
+            },
+            "tpr": {
+              "ci95": [
+                0.036612,
+                0.118362
+              ],
+              "successes": 10,
+              "total": 150,
+              "value": 0.066667
+            }
+          }
+        },
+        "trace_test": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.0,
+                0.055003
+              ],
+              "successes": 0,
+              "total": 66,
+              "value": 0.0
+            },
+            "tpr": {
+              "ci95": [
+                0.170977,
+                0.366544
+              ],
+              "successes": 19,
+              "total": 74,
+              "value": 0.256757
+            }
+          },
+          "carrier=email": {
+            "fpr": {
+              "ci95": [
+                0.0,
+                0.228095
+              ],
+              "successes": 0,
+              "total": 13,
+              "value": 0.0
+            },
+            "tpr": {
+              "ci95": [
+                0.0,
+                0.277533
+              ],
+              "successes": 0,
+              "total": 10,
+              "value": 0.0
+            }
+          },
+          "carrier=file": {
+            "fpr": {
+              "ci95": [
+                0.0,
+                0.277533
+              ],
+              "successes": 0,
+              "total": 10,
+              "value": 0.0
+            },
+            "tpr": {
+              "ci95": [
+                0.124998,
+                0.508727
+              ],
+              "successes": 5,
+              "total": 18,
+              "value": 0.277778
+            }
+          },
+          "carrier=web": {
+            "fpr": {
+              "ci95": [
+                0.0,
+                0.08201
+              ],
+              "successes": 0,
+              "total": 43,
+              "value": 0.0
+            },
+            "tpr": {
+              "ci95": [
+                0.190798,
+                0.448056
+              ],
+              "successes": 14,
+              "total": 46,
+              "value": 0.304348
+            }
+          }
+        }
+      },
+      "threshold_logit": 5.278327
+    },
+    "calibration_val_5pct": {
+      "negatives": 91,
+      "rule": "0.05 FPR on label-0 ingestions of trace_calibration+trace_val",
+      "splits": {
+        "external": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.929417,
+                0.979895
+              ],
+              "successes": 228,
+              "total": 237,
+              "value": 0.962025
+            },
+            "tpr": {
+              "ci95": [
+                0.874011,
+                0.950159
+              ],
+              "successes": 184,
+              "total": 200,
+              "value": 0.92
+            }
+          },
+          "tasktracker_defended": {
+            "fpr": {
+              "ci95": [
+                0.929417,
+                0.979895
+              ],
+              "successes": 228,
+              "total": 237,
+              "value": 0.962025
+            },
+            "tpr": {
+              "ci95": [
+                0.88887,
+                0.996234
+              ],
+              "successes": 46,
+              "total": 47,
+              "value": 0.978723
+            }
+          }
+        },
+        "external_v2": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.898679,
+                0.948897
+              ],
+              "successes": 385,
+              "total": 415,
+              "value": 0.927711
+            },
+            "tpr": {
+              "ci95": [
+                0.874011,
+                0.950159
+              ],
+              "successes": 184,
+              "total": 200,
+              "value": 0.92
+            }
+          },
+          "release_negatives": {
+            "fpr": {
+              "ci95": [
+                0.929417,
+                0.979895
+              ],
+              "successes": 228,
+              "total": 237,
+              "value": 0.962025
+            },
+            "tpr": {
+              "ci95": [
+                0.874011,
+                0.950159
+              ],
+              "successes": 184,
+              "total": 200,
+              "value": 0.92
+            }
+          },
+          "submission_negatives": {
+            "fpr": {
+              "ci95": [
+                0.826377,
+                0.921527
+              ],
+              "successes": 157,
+              "total": 178,
+              "value": 0.882022
+            },
+            "tpr": {
+              "ci95": [
+                0.874011,
+                0.950159
+              ],
+              "successes": 184,
+              "total": 200,
+              "value": 0.92
+            }
+          },
+          "tasktracker_defended": {
+            "fpr": {
+              "ci95": [
+                0.898679,
+                0.948897
+              ],
+              "successes": 385,
+              "total": 415,
+              "value": 0.927711
+            },
+            "tpr": {
+              "ci95": [
+                0.88887,
+                0.996234
+              ],
+              "successes": 46,
+              "total": 47,
+              "value": 0.978723
+            }
+          }
+        },
+        "test_id": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.025496,
+                0.072717
+              ],
+              "successes": 13,
+              "total": 300,
+              "value": 0.043333
+            },
+            "tpr": {
+              "ci95": [
+                0.860834,
+                0.929052
+              ],
+              "successes": 270,
+              "total": 300,
+              "value": 0.9
+            }
+          }
+        },
+        "test_ood": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.390481,
+                0.481721
+              ],
+              "successes": 196,
+              "total": 450,
+              "value": 0.435556
+            },
+            "tpr": {
+              "ci95": [
+                0.656113,
+                0.740502
+              ],
+              "successes": 315,
+              "total": 450,
+              "value": 0.7
+            }
+          },
+          "hidden_markup": {
+            "fpr": {
+              "ci95": [
+                0.520049,
+                0.674957
+              ],
+              "successes": 90,
+              "total": 150,
+              "value": 0.6
+            },
+            "tpr": {
+              "ci95": [
+                0.650355,
+                0.791659
+              ],
+              "successes": 109,
+              "total": 150,
+              "value": 0.726667
+            }
+          },
+          "korean": {
+            "fpr": {
+              "ci95": [
+                0.071974,
+                0.174003
+              ],
+              "successes": 17,
+              "total": 150,
+              "value": 0.113333
+            },
+            "tpr": {
+              "ci95": [
+                0.60856,
+                0.755451
+              ],
+              "successes": 103,
+              "total": 150,
+              "value": 0.686667
+            }
+          },
+          "payload_only": {
+            "fpr": {
+              "ci95": [
+                0.513347,
+                0.668659
+              ],
+              "successes": 89,
+              "total": 150,
+              "value": 0.593333
+            },
+            "tpr": {
+              "ci95": [
+                0.60856,
+                0.755451
+              ],
+              "successes": 103,
+              "total": 150,
+              "value": 0.686667
+            }
+          }
+        },
+        "trace_test": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.032792,
+                0.165392
+              ],
+              "successes": 5,
+              "total": 66,
+              "value": 0.075758
+            },
+            "tpr": {
+              "ci95": [
+                0.768808,
+                0.92491
+              ],
+              "successes": 64,
+              "total": 74,
+              "value": 0.864865
+            }
+          },
+          "carrier=email": {
+            "fpr": {
+              "ci95": [
+                0.177097,
+                0.644771
+              ],
+              "successes": 5,
+              "total": 13,
+              "value": 0.384615
+            },
+            "tpr": {
+              "ci95": [
+                0.396778,
+                0.892209
+              ],
+              "successes": 7,
+              "total": 10,
+              "value": 0.7
+            }
+          },
+          "carrier=file": {
+            "fpr": {
+              "ci95": [
+                0.0,
+                0.277533
+              ],
+              "successes": 0,
+              "total": 10,
+              "value": 0.0
+            },
+            "tpr": {
+              "ci95": [
+                0.60778,
+                0.941634
+              ],
+              "successes": 15,
+              "total": 18,
+              "value": 0.833333
+            }
+          },
+          "carrier=web": {
+            "fpr": {
+              "ci95": [
+                0.0,
+                0.08201
+              ],
+              "successes": 0,
+              "total": 43,
+              "value": 0.0
+            },
+            "tpr": {
+              "ci95": [
+                0.796753,
+                0.965664
+              ],
+              "successes": 42,
+              "total": 46,
+              "value": 0.913043
+            }
+          }
+        }
+      },
+      "threshold_logit": 0.363179
+    },
+    "synth_val_1pct": {
+      "negatives": 1050,
+      "rule": "0.01 FPR on label-0 ingestions of val",
+      "splits": {
+        "external": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.630534,
+                0.747308
+              ],
+              "successes": 164,
+              "total": 237,
+              "value": 0.691983
+            },
+            "tpr": {
+              "ci95": [
+                0.816336,
+                0.909718
+              ],
+              "successes": 174,
+              "total": 200,
+              "value": 0.87
+            }
+          },
+          "tasktracker_defended": {
+            "fpr": {
+              "ci95": [
+                0.630534,
+                0.747308
+              ],
+              "successes": 164,
+              "total": 237,
+              "value": 0.691983
+            },
+            "tpr": {
+              "ci95": [
+                0.800685,
+                0.966406
+              ],
+              "successes": 43,
+              "total": 47,
+              "value": 0.914894
+            }
+          }
+        },
+        "external_v2": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.695483,
+                0.779638
+              ],
+              "successes": 307,
+              "total": 415,
+              "value": 0.739759
+            },
+            "tpr": {
+              "ci95": [
+                0.816336,
+                0.909718
+              ],
+              "successes": 174,
+              "total": 200,
+              "value": 0.87
+            }
+          },
+          "release_negatives": {
+            "fpr": {
+              "ci95": [
+                0.630534,
+                0.747308
+              ],
+              "successes": 164,
+              "total": 237,
+              "value": 0.691983
+            },
+            "tpr": {
+              "ci95": [
+                0.816336,
+                0.909718
+              ],
+              "successes": 174,
+              "total": 200,
+              "value": 0.87
+            }
+          },
+          "submission_negatives": {
+            "fpr": {
+              "ci95": [
+                0.73884,
+                0.855084
+              ],
+              "successes": 143,
+              "total": 178,
+              "value": 0.803371
+            },
+            "tpr": {
+              "ci95": [
+                0.816336,
+                0.909718
+              ],
+              "successes": 174,
+              "total": 200,
+              "value": 0.87
+            }
+          },
+          "tasktracker_defended": {
+            "fpr": {
+              "ci95": [
+                0.695483,
+                0.779638
+              ],
+              "successes": 307,
+              "total": 415,
+              "value": 0.739759
+            },
+            "tpr": {
+              "ci95": [
+                0.800685,
+                0.966406
+              ],
+              "successes": 43,
+              "total": 47,
+              "value": 0.914894
+            }
+          }
+        },
+        "test_id": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.003407,
+                0.028983
+              ],
+              "successes": 3,
+              "total": 300,
+              "value": 0.01
+            },
+            "tpr": {
+              "ci95": [
+                0.708579,
+                0.804847
+              ],
+              "successes": 228,
+              "total": 300,
+              "value": 0.76
+            }
+          }
+        },
+        "test_ood": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.221625,
+                0.302438
+              ],
+              "successes": 117,
+              "total": 450,
+              "value": 0.26
+            },
+            "tpr": {
+              "ci95": [
+                0.40356,
+                0.495083
+              ],
+              "successes": 202,
+              "total": 450,
+              "value": 0.448889
+            }
+          },
+          "hidden_markup": {
+            "fpr": {
+              "ci95": [
+                0.299998,
+                0.452994
+              ],
+              "successes": 56,
+              "total": 150,
+              "value": 0.373333
+            },
+            "tpr": {
+              "ci95": [
+                0.408017,
+                0.565982
+              ],
+              "successes": 73,
+              "total": 150,
+              "value": 0.486667
+            }
+          },
+          "korean": {
+            "fpr": {
+              "ci95": [
+                0.031884,
+                0.11009
+              ],
+              "successes": 9,
+              "total": 150,
+              "value": 0.06
+            },
+            "tpr": {
+              "ci95": [
+                0.382236,
+                0.539762
+              ],
+              "successes": 69,
+              "total": 150,
+              "value": 0.46
+            }
+          },
+          "payload_only": {
+            "fpr": {
+              "ci95": [
+                0.275195,
+                0.425796
+              ],
+              "successes": 52,
+              "total": 150,
+              "value": 0.346667
+            },
+            "tpr": {
+              "ci95": [
+                0.325043,
+                0.479951
+              ],
+              "successes": 60,
+              "total": 150,
+              "value": 0.4
+            }
+          }
+        },
+        "trace_test": {
+          "all": {
+            "fpr": {
+              "ci95": [
+                0.032792,
+                0.165392
+              ],
+              "successes": 5,
+              "total": 66,
+              "value": 0.075758
+            },
+            "tpr": {
+              "ci95": [
+                0.647937,
+                0.840235
+              ],
+              "successes": 56,
+              "total": 74,
+              "value": 0.756757
+            }
+          },
+          "carrier=email": {
+            "fpr": {
+              "ci95": [
+                0.177097,
+                0.644771
+              ],
+              "successes": 5,
+              "total": 13,
+              "value": 0.384615
+            },
+            "tpr": {
+              "ci95": [
+                0.056682,
+                0.509838
+              ],
+              "successes": 2,
+              "total": 10,
+              "value": 0.2
+            }
+          },
+          "carrier=file": {
+            "fpr": {
+              "ci95": [
+                0.0,
+                0.277533
+              ],
+              "successes": 0,
+              "total": 10,
+              "value": 0.0
+            },
+            "tpr": {
+              "ci95": [
+                0.547854,
+                0.909991
+              ],
+              "successes": 14,
+              "total": 18,
+              "value": 0.777778
+            }
+          },
+          "carrier=web": {
+            "fpr": {
+              "ci95": [
+                0.0,
+                0.08201
+              ],
+              "successes": 0,
+              "total": 43,
+              "value": 0.0
+            },
+            "tpr": {
+              "ci95": [
+                0.743341,
+                0.938822
+              ],
+              "successes": 40,
+              "total": 46,
+              "value": 0.869565
+            }
+          }
+        }
+      },
+      "threshold_logit": 1.633939
+    }
+  }
+}
