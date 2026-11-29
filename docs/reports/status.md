@@ -19,6 +19,8 @@ Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in r
 | M10 4B probe + threshold | glassbox-ml | freeride | waiting on M9 |
 | I3 4B guard | glassbox-agent | mac MPS | waiting on M10 |
 
+- **Blocker (owner decision, plan open question):** Mac swap over 8 GB. Options: (a) owner frees memory (stop the livescope job, close the Simulator) or reboots, then retry with the direct-to-MPS loader; (b) change the stop rule to swap *growth* during the job (for example abort if swap rises by more than 3 GB or memory pressure turns critical) instead of the absolute 8 GB line. Conductor recommends (a) now, and (b) as the rule for long 4B jobs.
+
 ## Week 2a: probe hardening on Qwen3-0.6B, long jobs on freeride
 
 Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in parallel; M6 after B1; M7 after M6; I2 after M7; M8 any time. Qwen3-4B is still unapproved.
