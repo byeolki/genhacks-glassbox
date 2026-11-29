@@ -118,6 +118,8 @@ def center_features(features: np.ndarray, center: int, halfwidth: int) -> np.nda
 
 
 def run_option(bundle: W2aBundle, option: Option, config: W2aConfig) -> OptionResult:
+    started = time.monotonic()
+    print(f"[ablate] {option.name}: LOFO grid", file=sys.stderr, flush=True)
     train = bundle.splits[COMBINED_TRAIN]
     folds = assign_folds(train.records, TRAINING_FAMILIES, config.seed)
     tensor = band_tensor(
@@ -136,6 +138,11 @@ def run_option(bundle: W2aBundle, option: Option, config: W2aConfig) -> OptionRe
     del tensor
     gc.collect()
     index, c_value = select_layer_and_c(grid)
+    print(
+        f"[ablate] {option.name}: done in {time.monotonic() - started:.0f}s",
+        file=sys.stderr,
+        flush=True,
+    )
     offset = option.band_halfwidth
     best_per_center = {
         layer + offset: results[best_c(results)].auroc_mean for layer, results in grid.items()
