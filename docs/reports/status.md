@@ -6,20 +6,20 @@ Updated: 2026-11-29 (conductor)
 
 Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-11-29). Order: C0 (MPS) -> C1 -> C2 (agent, MPS) -> M9 extraction (ml, MPS) -> M10 (ml, freeride) -> I3 (agent, MPS).
 
-**MPS slot** (only the holder may load Qwen3-4B; one 4B process at a time; watchdog 16 GB RSS; stop if swap > 8 GB): **free (C0 blocked; waiting for the owner)**.
+**MPS slot** (only the holder may load Qwen3-4B; one 4B process at a time; stop if swap grows > 4 GB above job start, `memory_pressure` critical, or RSS > 16 GB): **glassbox-ml (C0)**.
 
 | Task | Worker | Host | State |
 |-|-|-|-|
 Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in repeated Bash calls under 10 min each until it ends; never end a turn while a job runs. The conductor waits on workers with `paseo wait` in a loop.
 
-| C0 4B bring-up | glassbox-ml (reassigned from agent; agent is on I2) | mac MPS | **blocked (plan open question)**: swap was 4.76 GB before the load (owner's other work: a livescope job about 3.5 GB, a Simulator); the first 4B load hit 8.32 GB swap in 8 s and the watchdog stopped it; swap is still 8.2 GB. Done on work/ml (2d6a5f1, not merged): 4B download (7.5 GB, revision `cdbee75f`), model profiles, direct-to-MPS loader fix (untested), gated 4B tests, benchmark. |
+| C0 4B bring-up | glassbox-ml (reassigned from agent; agent is on I2) | mac MPS | running (retry under the revised rule); earlier: swap was 4.76 GB before the load (owner's other work: a livescope job about 3.5 GB, a Simulator); the first 4B load hit 8.32 GB swap in 8 s and the watchdog stopped it; swap is still 8.2 GB. Done on work/ml (2d6a5f1, not merged): 4B download (7.5 GB, revision `cdbee75f`), model profiles, direct-to-MPS loader fix (untested), gated 4B tests, benchmark. |
 | C1 4B baseline suite | glassbox-agent | mac MPS | waiting on C0 and I2 |
 | C2 4B runtime traces | glassbox-agent | mac MPS | waiting on C1 |
 | M9 4B feature extraction | glassbox-ml | mac MPS | waiting on C2 |
 | M10 4B probe + threshold | glassbox-ml | freeride | waiting on M9 |
 | I3 4B guard | glassbox-agent | mac MPS | waiting on M10 |
 
-- **Blocker (owner decision, plan open question):** Mac swap over 8 GB. Two loads tripped it: the first from 4.76 GB to 8.32 GB, and the retry (direct-to-MPS loader) from 6.58 GB to 8.89 GB within about 3 s, with the process at 8.2 GB, far below the 16 GB cap. Loading the 8 GB model makes macOS swap out other apps by about 2.3 GB, so with the owner's current workload it cannot stay under 8 GB. The 4B process is closed and swap is 8.5 GB now. Only the `<think>` render check passed; no timings yet. Details: `docs/reports/c0-4b-bringup.md` on work/ml (d437f13). Options: (a) owner frees memory (stop the livescope job, close the Simulator) or reboots, then retry with the direct-to-MPS loader; (b) change the stop rule to swap *growth* during the job (for example abort if swap rises by more than 3 GB or memory pressure turns critical) instead of the absolute 8 GB line. Conductor recommends (a) now, and (b) as the rule for long 4B jobs.
+- Resolved: the owner chose option (b) on 2026-11-29; the plan's stop rule is now swap growth > 4 GB, memory pressure critical, or RSS > 16 GB (61f6a39). C0 retrying.
 
 ## Week 2a (done; summary `docs/reports/w2a-summary.md`): probe hardening on Qwen3-0.6B, long jobs on freeride
 
