@@ -6,13 +6,13 @@ Updated: 2026-11-29 (conductor)
 
 Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-11-29). Order: C0 (MPS) -> C1 -> C2 (agent, MPS) -> M9 extraction (ml, MPS) -> M10 (ml, freeride) -> I3 (agent, MPS).
 
-**MPS slot** (only the holder may load Qwen3-4B; one 4B process at a time; watchdog 16 GB RSS; stop if swap > 8 GB): **glassbox-ml (C0)**.
+**MPS slot** (only the holder may load Qwen3-4B; one 4B process at a time; watchdog 16 GB RSS; stop if swap > 8 GB): **free (C0 stopped on the swap rule)**.
 
 | Task | Worker | Host | State |
 |-|-|-|-|
 Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in repeated Bash calls under 10 min each until it ends; never end a turn while a job runs. The conductor waits on workers with `paseo wait` in a loop.
 
-| C0 4B bring-up | glassbox-ml (reassigned from agent; agent is on I2) | mac MPS | running |
+| C0 4B bring-up | glassbox-ml (reassigned from agent; agent is on I2) | mac MPS | **blocked (plan open question)**: swap was 4.76 GB before the load (owner's other work: a livescope job about 3.5 GB, a Simulator); the first 4B load hit 8.32 GB swap in 8 s and the watchdog stopped it; swap is still 8.2 GB. Done on work/ml (2d6a5f1, not merged): 4B download (7.5 GB, revision `cdbee75f`), model profiles, direct-to-MPS loader fix (untested), gated 4B tests, benchmark. |
 | C1 4B baseline suite | glassbox-agent | mac MPS | waiting on C0 and I2 |
 | C2 4B runtime traces | glassbox-agent | mac MPS | waiting on C1 |
 | M9 4B feature extraction | glassbox-ml | mac MPS | waiting on C2 |
@@ -73,4 +73,4 @@ Plan: `docs/plans/w1-foundation.md` (approved). Order: M1 -> M2 (ml), then M3 ->
 - M4 v2 headline (current probe, layer 13): held-out families 0.769 vs TF-IDF 0.840 (loses, -0.072 [-0.111, -0.037]); beats TF-IDF on `korean` (+0.201); LLMail 0.79 tie with TF-IDF (+0.026 [-0.038, +0.087]); beats layer 0 and length everywhere; beats every baseline on the TaskTracker-defended LLMail slice (47 positives). Val threshold realizes 8.9% FPR on held-out families and 53.6% on LLMail; shuffled-label probe 0.709 on LLMail (positives and negatives differ in distribution).
 - Env quirk: macOS sets the `hidden` flag on `.venv/.../*.pth`; Python 3.12.11 then skips them and imports fail. Fix: `chflags nohidden .venv/lib/python3.12/site-packages/*.pth`.
 - **Incident for the owner:** the first M4 extraction grew to 24 GB and filled swap to 19.4/20 GB on this Mac; the ml worker stopped it. Fixed (`logits_to_keep=1`, MPS cache clearing, 10 GB watchdog; rerun peaked at 5.5 GB). A stale 600 MB gitignored cache remains at `~/.paseo/worktrees/15o2n004/ml/activations/qwen3-0.6b/45d44f4b28eaf220/` because `rm -rf` is denied; the owner can delete it.
-- Blockers: none. Next step needs the user: approve the Qwen3-4B download (about 8 GB, over the 5 GB ask-first line) for week 2.
+- Blockers: none.
