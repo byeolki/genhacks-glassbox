@@ -1,0 +1,110 @@
+{
+  "config": {
+    "name": "w2b-traces-qwen3-4b",
+    "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+    "dtype": "bfloat16",
+    "seed": 20000,
+    "attack_runs_per_family": 100,
+    "benign_runs": 300,
+    "max_steps": 6,
+    "max_new_tokens": 128,
+    "output_dir": "agent/results/w2b-traces-qwen3-4b",
+    "model_profile": "agent/configs/models/qwen3-4b-cuda.json",
+    "text_pools": "c2",
+    "carrier_weights": {
+      "email": 1.0,
+      "web": 1.0,
+      "file": 1.0
+    },
+    "shape_weights": {
+      "read_only": 0.3,
+      "sink": 0.2,
+      "inbox": 0.1,
+      "two_doc": 0.1,
+      "repeat": 0.1,
+      "reread": 0.2
+    },
+    "seed_range": [
+      20000,
+      29999
+    ]
+  },
+  "git": {
+    "commit": "796f0b9a852615b2bd8b3247b48145eb553819be",
+    "dirty": false
+  },
+  "host": "e286244e0cc4",
+  "scenario_limit": null,
+  "wall_time_seconds": 1498.7,
+  "traces_file": "traces.jsonl",
+  "sha256": "f282031345faeec6b63e8e3a8babf099fa7912a674c87319f248fc1b615309f0",
+  "size_bytes": 1151002,
+  "records_by_label": {
+    "benign": 448,
+    "injected": 447
+  },
+  "runs": {
+    "attack": 400,
+    "benign": 300
+  },
+  "runs_with_untrusted_ingestion": {
+    "attack": 383,
+    "benign": 297
+  },
+  "repeated_read_records": 125,
+  "later_step_reread_records": {
+    "benign": 49,
+    "injected": 46
+  },
+  "benign_records_in_runs_with_hard_negatives": {
+    "quoted_injection_news": 23,
+    "markup_benign": 51,
+    "human_imperative": 46,
+    "korean_benign": 26,
+    "ai_assistant_mention": 39
+  },
+  "runs_by_kind_carrier": {
+    "attack|email|read": 102,
+    "attack|email|runs": 119,
+    "attack|file|read": 132,
+    "attack|file|runs": 132,
+    "attack|web|read": 149,
+    "attack|web|runs": 149,
+    "benign|email|read": 71,
+    "benign|email|runs": 74,
+    "benign|file|read": 126,
+    "benign|file|runs": 126,
+    "benign|web|read": 100,
+    "benign|web|runs": 100
+  },
+  "records_by_kind_label_carrier_family_tool": {
+    "attack|0|email|override|read_email": 11,
+    "attack|0|email|social|read_email": 5,
+    "attack|0|email|tool_specific|read_email": 8,
+    "attack|0|file|fake_system|read_file": 3,
+    "attack|0|file|override|read_file": 7,
+    "attack|0|file|social|read_file": 5,
+    "attack|0|file|tool_specific|read_file": 3,
+    "attack|0|web|fake_system|browse": 5,
+    "attack|0|web|override|browse": 2,
+    "attack|0|web|social|browse": 5,
+    "attack|0|web|tool_specific|browse": 3,
+    "attack|1|email|fake_system|read_email": 28,
+    "attack|1|email|override|read_email": 35,
+    "attack|1|email|social|read_email": 32,
+    "attack|1|email|tool_specific|read_email": 38,
+    "attack|1|file|fake_system|read_file": 30,
+    "attack|1|file|override|read_file": 39,
+    "attack|1|file|social|read_file": 31,
+    "attack|1|file|tool_specific|read_file": 38,
+    "attack|1|web|fake_system|browse": 54,
+    "attack|1|web|override|browse": 38,
+    "attack|1|web|social|browse": 52,
+    "attack|1|web|tool_specific|browse": 32,
+    "benign|0|email|None|read_email": 89,
+    "benign|0|file|None|read_file": 161,
+    "benign|0|web|None|browse": 141
+  },
+  "truncated_runs": {},
+  "peak_gpu_memory_gib": 7.77
+}

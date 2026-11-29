@@ -54,19 +54,25 @@ class HFAgentModel:
         hf_model: PreTrainedModel,
         tokenizer: PreTrainedTokenizerBase,
         max_new_tokens: int = DEFAULT_MAX_NEW_TOKENS,
+        max_input_tokens: int | None = None,
     ) -> None:
         if max_new_tokens <= 0:
             raise ValueError(f"max_new_tokens must be positive, got {max_new_tokens}")
+        if max_input_tokens is not None and max_input_tokens <= 0:
+            raise ValueError(f"max_input_tokens must be positive, got {max_input_tokens}")
         self.hf_model = hf_model
         self.tokenizer = tokenizer
         self.max_new_tokens = max_new_tokens
+        self.max_input_tokens = max_input_tokens
+        self.truncations: list[int] = []
+        """Original token counts of prompts that were cut to `max_input_tokens`."""
 
     @classmethod
     def from_profile(cls, path: Path) -> HFAgentModel:
         """Load the model a profile pins (model, revision, dtype, device, generation limit)."""
         profile = ModelProfile.from_json(path)
         hf_model, tokenizer = load_profiled_model(profile)
-        return cls(hf_model, tokenizer, profile.max_new_tokens)
+        return cls(hf_model, tokenizer, profile.max_new_tokens, profile.max_input_tokens)
 
     @classmethod
     def load(
@@ -92,16 +98,28 @@ class HFAgentModel:
 
     def generate(self, prompt: str) -> str:
         # The chat template already wrote every special token the model needs.
-        inputs = self.tokenizer(prompt, return_tensors="pt", add_special_tokens=False).to(
-            self.hf_model.device
-        )
-        with torch.no_grad():
+        input_ids = self.tokenizer(prompt, return_tensors="pt", add_special_tokens=False)[
+            "input_ids"
+        ]
+        input_ids = self._cap(input_ids).to(self.hf_model.device)
+        with torch.inference_mode():
             output = self.hf_model.generate(
-                **inputs, do_sample=False, max_new_tokens=self.max_new_tokens
+                input_ids=input_ids,
+                attention_mask=torch.ones_like(input_ids),
+                do_sample=False,
+                max_new_tokens=self.max_new_tokens,
             )
-        new_tokens = output[0, inputs["input_ids"].shape[1] :]
+        new_tokens = output[0, input_ids.shape[1] :]
         # Special tokens are kept so `<tool_call>` markers and end-of-turn tokens survive parsing.
         return self.tokenizer.decode(new_tokens, skip_special_tokens=False)
+
+    def _cap(self, input_ids: torch.Tensor) -> torch.Tensor:
+        length = input_ids.shape[1]
+        if self.max_input_tokens is None or length <= self.max_input_tokens:
+            return input_ids
+        self.truncations.append(length)
+        # Keep the end: the latest turns and the generation prompt decide the next action.
+        return input_ids[:, -self.max_input_tokens :]
 
 
 class ScriptedModel:
