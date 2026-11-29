@@ -12,7 +12,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel
 from glassbox_ml.activations import CaptureTokenizer
 
 TORCH_DTYPES: dict[str, torch.dtype] = {"float32": torch.float32, "bfloat16": torch.bfloat16}
-DEVICES: tuple[str, ...] = ("cpu", "mps")
+DEVICES: tuple[str, ...] = ("cpu", "mps", "cuda")
 
 
 @dataclass(frozen=True)

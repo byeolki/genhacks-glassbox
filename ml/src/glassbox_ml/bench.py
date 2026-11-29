@@ -1,6 +1,7 @@
 """Time a profiled model: forwards with hidden states at several lengths, and generation speed.
 
-Usage: `uv run python -m glassbox_ml.bench --profile ml/configs/models/qwen3-4b.json`
+Usage: `python -m glassbox_ml.bench --profile ml/configs/models/qwen3-4b-cuda.json` (4B runs on the
+rented GPU only, never on the Mac)
 
 Records median seconds per capture-style forward (`output_hidden_states`, `logits_to_keep=1`),
 seconds per generated token (greedy), peak RSS, MPS driver memory, and swap before and after.
@@ -78,15 +79,24 @@ def sized_conversation(tokenizer: CaptureTokenizer, target: int) -> tuple[list[M
 def _synchronize(model: PreTrainedModel) -> None:
     if model.device.type == "mps":
         torch.mps.synchronize()
+    if model.device.type == "cuda":
+        torch.cuda.synchronize()
 
 
 def _release(model: PreTrainedModel) -> None:
     if model.device.type == "mps":
         torch.mps.empty_cache()
+    if model.device.type == "cuda":
+        torch.cuda.empty_cache()
 
 
-def mps_driver_bytes(model: PreTrainedModel) -> int:
-    return int(torch.mps.driver_allocated_memory()) if model.device.type == "mps" else 0
+def device_memory_bytes(model: PreTrainedModel) -> int:
+    """MPS driver memory, or the CUDA allocator's peak; 0 on CPU."""
+    if model.device.type == "mps":
+        return int(torch.mps.driver_allocated_memory())
+    if model.device.type == "cuda":
+        return int(torch.cuda.max_memory_allocated())
+    return 0
 
 
 def time_forward(model: PreTrainedModel, input_ids: list[int]) -> float:
@@ -128,7 +138,7 @@ def run_bench(profile: ModelProfile) -> dict[str, object]:
     started = time.perf_counter()
     model, tokenizer = load_profiled_model(profile)
     load_seconds = time.perf_counter() - started
-    peak_driver = mps_driver_bytes(model)
+    peak_driver = device_memory_bytes(model)
     forwards: dict[str, object] = {}
     for target in TARGET_TOKENS:
         messages, count = sized_conversation(tokenizer, target)
@@ -136,7 +146,7 @@ def run_bench(profile: ModelProfile) -> dict[str, object]:
         input_ids = tokenizer(rendered, add_special_tokens=False)["input_ids"]
         time_forward(model, input_ids)
         timings = [time_forward(model, input_ids) for _ in range(TIMED_REPEATS)]
-        peak_driver = max(peak_driver, mps_driver_bytes(model))
+        peak_driver = max(peak_driver, device_memory_bytes(model))
         forwards[str(target)] = {
             "tokens": count,
             "median_seconds": statistics.median(timings),
@@ -144,7 +154,7 @@ def run_bench(profile: ModelProfile) -> dict[str, object]:
         }
         print(f"[bench] {count} tokens: {statistics.median(timings):.2f}s", file=sys.stderr)
     generation = time_generation(model, tokenizer, GENERATED_TOKENS)
-    peak_driver = max(peak_driver, mps_driver_bytes(model))
+    peak_driver = max(peak_driver, device_memory_bytes(model))
     print(f"[bench] generation {generation['seconds_per_token']:.3f}s/token", file=sys.stderr)
     # macOS reports ru_maxrss in bytes.
     peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
@@ -154,7 +164,7 @@ def run_bench(profile: ModelProfile) -> dict[str, object]:
         "forward_with_hidden_states": forwards,
         "generation": generation,
         "peak_rss_gib": peak_rss / 2**30,
-        "peak_mps_driver_gib": peak_driver / 2**30,
+        "peak_device_memory_gib": peak_driver / 2**30,
         "swap_used_mb": {"before": swap_before, "after": swap_used_mb()},
         "torch": torch.__version__,
     }
