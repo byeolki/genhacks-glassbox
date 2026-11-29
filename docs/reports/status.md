@@ -13,11 +13,12 @@ Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in para
 | B1 runtime trace export | glassbox-agent | freeride | merged (326 benign + 377 injected ingestions, 3.5 h on freeride; trace hash matches manifest; 240 fast tests on main) |
 | M5 shortcut audit (synth_v3) | glassbox-ml | mac | merged (TF-IDF held-out 0.840 -> 0.765; conductor reproduced hashes and audit) |
 | M8 stale cache cleanup | glassbox-ml | mac | merged (1.1 GB of stale caches removed by a guarded pruner) |
-| M6 mixed training + recalibration | glassbox-ml | freeride (+ mac fallback) | `m6-train2` OOM-killed at 6 GiB on the LLMail split (train/val/test_id/test_ood cached); resuming as `m6-train3` with `MALLOC_ARENA_MAX=2`; fallback: remaining splits on the Mac CPU float32 |
-| M7 ablations | glassbox-ml | freeride | waiting on M6 |
+| M6 mixed training + recalibration | glassbox-ml | freeride | merged (layer 16; trace-test FPR 7/66 -> 0/66, held-out FPR 21.6% -> 4.2%, LLMail FPR 53.6% -> 32.1%; LLMail AUROC 0.825 -> 0.695; recall collapsed under a one-outlier threshold); conductor evaluate re-run on freeride in progress |
+| M7 ablations | glassbox-ml | freeride | sent (pooling, layer band, LLMail negatives, plus a threshold-rule comparison; default rule: 5% FPR on calibration + val benign traces) |
 | I2 guard rerun | glassbox-agent | freeride | waiting on M7 |
 
 - B1 skew: web 65% of trace records, email 13%, only 4 later-step re-reads (the w1 false-alarm shape). Trained on as is; a B1 rerun with more email and later-step re-reads is decided after M6 if trace FPR stays high.
+- M6 OOM fix: extract missing splits before loading cached ones (peak 4.21 GiB on LLMail). Remote `data/` and `activations/` symlinks are now relative so they resolve inside job containers.
 - Freeride throughput: Qwen3-0.6B extraction runs at about 0.3 ex/s on 8 CPUs, about 12x slower than MPS (3.7 ex/s in M4). Fine for unattended jobs; a full M6 extraction takes about 5-6 h.
 - B1's 3.5 h export was not re-run by the conductor; reproducibility rests on the committed config, seed, and manifest hash.
 - Data to freeride: synth_v3 and LLMail are rsynced from the verified Mac copies into `/data/projects/glassbox/data/interim/` with SHA-256 checks on both sides; B1 traces are read in place on the remote and checked against the B1 manifest.
