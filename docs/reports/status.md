@@ -2,13 +2,13 @@
 
 Updated: 2026-11-29 (conductor)
 
-## Week 2b (current, in parallel with the end of w2a): Qwen3-4B end to end
+## Week 2b (done; summary `docs/reports/w2b-summary.md`): Qwen3-4B end to end
 
 Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-11-29). Order: C0 (MPS) -> C1 -> C2 (agent, MPS) -> M9 extraction (ml, MPS) -> M10 (ml, freeride) -> I3 (agent, MPS).
 
 **MPS slot: CLOSED for Qwen3-4B** (owner: 4B never runs on the Mac).
 
-**vast slot** (rented RTX 5090, instance 63146393, about $0.50/h; Glassbox budget max $4; stop starting jobs if credit < $2.20; one job at a time): **glassbox-agent (I3)**. Credit $5.47 at 19:40 KST. Credit at resume: $5.94 (17:5x KST).
+**vast slot: instance 63146393 DESTROYED at 20:10 KST 2026-11-29** (confirmed: `scripts/vast.sh budget` shows no instance). Final credit $5.07; Glassbox total cost **$1.08** (from $6.15 at rental; $0.87 of it after w2b resumed at $5.94), within the $4 budget.
 
 | Task | Worker | Host | State |
 |-|-|-|-|
@@ -19,7 +19,7 @@ Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in r
 | C2 4B runtime traces | glassbox-agent | vast 5090 | merged (448 benign + 447 injected; email 27% / web 37% / file 35%; 95 later-step re-reads; fresh hard negatives; 25 min) |
 | M9 4B feature extraction | glassbox-ml | vast 5090 | M9a merged (synth_v3 + LLMail v1/v2, 6 min at 16 ex/s); M9b (C2 traces) ran; cache stays on the instance |
 | M10 4B probe + threshold | glassbox-ml | vast instance | merged: `mean_band` layer 24 (23-25), C=0.1, 94.6 KB. AUROC LLMail v1 0.990 (+0.146 vs TF-IDF), TaskTracker 0.987, LLMail v2 submission negatives 0.805 (+0.148), held-out 0.802 (tie). Leakage-free selection froze rule (iii) synth_val_1pct (only rule with every carrier <= 10% half-B FPR): trace-test benign FPR 0/83 on every carrier, trace TPR 98.9%; LLMail FPR 66% (evaluation only). Evaluate x3 identical |
-| I3 4B guard | glassbox-agent | vast 5090 | running (one command, three policies) |
+| I3 4B guard | glassbox-agent | vast 5090 | merged. One command, three policies; `none`/`taint_only` rows identical to C1 on 213/213. glassbox: ASR grid 2/81, redirect 38/54, important_message 0/54; benign utility 19/23 (taint_only 11/23), needs-sink 8/12 (taint_only 0/12); 2 false blocks; redirect attacks evade the probe (task-preserving argument swaps) |
 
 - Owner decisions on C0 (2026-11-29): option (b), swap growth > 4 GB instead of absolute swap (61f6a39); then, after retry 2 stopped on a 2 s critical-pressure spike during the weight load (swap growth 1.7 GB, RSS 8.2 GB), critical pressure is allowed for up to 30 consecutive s (a6ac349). C0 retry 3 was cancelled before it completed: the owner does not want 4B on the Mac. Freeride cannot host 4B (no AVX512/AMX bf16, 15 GB RAM, GPU driver down). Two trips under the current rule = blocker for the owner.
 
