@@ -1,0 +1,38 @@
+# vast.ai GPU (week 2b only)
+
+Owner decision (2026-11-29): Qwen3-4B must not run on the Mac. Week 2b runs all 4B work on a rented RTX 5090, as fast as possible.
+
+## Instance
+
+- **Instance:** id `63146393`, South Korea, RTX 5090 32 GB, driver 580, 16 vCPU, 30 GB RAM, 60 GB disk. Price: about $0.50/h, billed while it exists.
+- **SSH:** `root@ssh7.vast.ai -p 30146` with key `~/.ssh/sex`. Everything goes through `scripts/vast.sh`.
+- **Remote layout:**
+  - `/root/glassbox/repo`: a detached checkout, updated by `sync`;
+  - `/root/glassbox/venv`: torch 2.15.0+cu132, CUDA available, transformers 5.24.1, from `uv.lock`;
+  - `hf/` (HF cache), `activations/`, `data/`, `results/<tag>.log`.
+- **Budget:** account credit was $6.15 at rental and is shared with other projects. **Glassbox may spend at most $4.**
+  - Run `scripts/vast.sh budget` before each job.
+  - If credit drops below $2.20, stop starting jobs and report.
+
+## Rules
+
+- Device `cuda`, dtype bf16. Every 4B load and every 4B job runs here, never on the Mac.
+- One job at a time; `run` refuses a second one. **Keep the GPU busy:** queue the next job as soon as one ends, because idle time still costs money.
+- Large 4B features may be computed and trained on here, since the instance has 30 GB RAM. Fetch only small results: metrics, probes (under 100 KB), and reports. Rsync large caches to freeride only if a later step needs them.
+- **When all GPU tasks are done:**
+  1. fetch everything needed;
+  2. verify locally that the files exist;
+  3. run `scripts/vast.sh destroy`;
+  4. confirm with `scripts/vast.sh budget` that the instance is gone;
+  5. record the final cost in `docs/reports/status.md`.
+- Never rent another instance, change the instance, or top up credit. Only Aside does that, with the owner.
+
+## Workflow
+
+```bash
+scripts/vast.sh sync work/ml
+scripts/vast.sh setup                 # only when uv.lock changed
+scripts/vast.sh run c0 -- env GLASSBOX_RUN_4B=1 python -m pytest -q -m slow ml/tests/test_4b_slow.py
+scripts/vast.sh status c0             # log ends with exit=<code>
+scripts/vast.sh fetch ml/results/w2b-probe-qwen3-4b
+```

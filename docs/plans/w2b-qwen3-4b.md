@@ -18,7 +18,8 @@ Get the result the demo needs: on `Qwen/Qwen3-4B-Instruct-2507`, attacks succeed
   - Keep "no prefix arithmetic" anyway.
 - **Feature:** `mean_band` (mean over tool-content tokens, layers center±1), as frozen in M7b. The 4B center layer is re-selected by train-family LOFO CV, the same rule as on 0.6B.
 - **Threshold problem from M7b:** a threshold calibrated on benign runtime traces flags 100% of benign LLMail emails and 71% of held-out clean examples. Benign runtime traces sit far below other clean distributions. This plan adds rule (iv) below and selects among rules using trace and synthetic validation data only. LLMail and test families stay test-only.
-- **Hardware split:**
+- **Host change (2026-11-29, owner):** no 4B on the Mac. Every step that loads Qwen3-4B (C0 tests, C1, C2, M9, I3) runs on the vast.ai RTX 5090 (`docs/context/vast.md`, device `cuda`, bf16). M10 may also run there. The MPS rules below are superseded.
+- **Hardware split (original, superseded for 4B):**
   - The Mac (M4 Pro 24 GB, MPS) runs everything that loads Qwen3-4B.
   - freeride (CPU, `scripts/freeride.sh`) runs probe training, ablations, and baselines on cached features. It also runs any Qwen3-0.6B job.
   - Cached 4B features are small enough to rsync: mean_band and last-token deltas only, never full hidden states.
