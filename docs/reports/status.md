@@ -6,7 +6,7 @@ Updated: 2026-11-29 (conductor)
 
 Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in parallel; M6 after B1; M7 after M6; I2 after M7; M8 any time. Qwen3-4B is still unapproved.
 
-**Freeride slot** (one job at a time; only the named holder may `sync`/`setup`/`run`): **glassbox-ml (M6 phase 2, then M7)**.
+**Freeride slot** (one job at a time; only the named holder may `sync`/`setup`/`run`): **glassbox-agent (I2)**.
 
 | Task | Worker | Host | State |
 |-|-|-|-|
@@ -15,8 +15,8 @@ Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in para
 | M8 stale cache cleanup | glassbox-ml | mac | merged (1.1 GB of stale caches removed by a guarded pruner) |
 | M6 mixed training + recalibration | glassbox-ml | freeride | merged (layer 16; trace-test FPR 7/66 -> 0/66, held-out FPR 21.6% -> 4.2%, LLMail FPR 53.6% -> 32.1%; LLMail AUROC 0.825 -> 0.695; recall collapsed under a one-outlier threshold); conductor re-ran evaluate on freeride: identical apart from the run block |
 | M7 ablations | glassbox-ml | freeride | merged (mean pooling wins LOFO 0.974 vs 0.950; LLMail v1 0.976 vs 0.766; band beats single layer; LLMail v2 adds 178 same-scenario submission negatives, shuffled-label check now ~0.45; rule (ii) 5% on cal+val traces: trace FPR 7.6% but LLMail FPR 96%) |
-| M7b refreeze with mean_band + capture dispatch | glassbox-ml | freeride | running (owner's w2a rule pre-approves pooling when it wins LOFO; conductor's M7 instruction had wrongly deferred it) |
-| I2 guard rerun | glassbox-agent | freeride | waiting on M7 |
+| M7b refreeze with mean_band + capture dispatch | glassbox-ml | freeride | merged (frozen: mean-pooled band, layer 16 +-1, C=0.1; LLMail 0.976, TaskTracker 0.983, LLMail v2 0.901, held-out 0.738; trace-test FPR 1/66 but benign LLMail 100% flagged; 283 fast + 5 slow tests on main) |
+| I2 guard rerun | glassbox-agent | freeride | running (all four policies on freeride CPU for a like-for-like table; guard switches to `capture_for_probe`) |
 
 - B1 skew: web 65% of trace records, email 13%, only 4 later-step re-reads (the w1 false-alarm shape). Trained on as is; a B1 rerun with more email and later-step re-reads is decided after M6 if trace FPR stays high.
 - Freeride memory: joblib temp arrays in `/dev/shm` count toward the container cap (M7 hit 5.94 GiB); use an on-disk `JOBLIB_TEMP_FOLDER`.
