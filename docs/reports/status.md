@@ -2,7 +2,22 @@
 
 Updated: 2026-11-29 (conductor)
 
-## Week 2a (current): probe hardening on Qwen3-0.6B, long jobs on freeride
+## Week 2b (current, in parallel with the end of w2a): Qwen3-4B end to end
+
+Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-11-29). Order: C0 (MPS) -> C1 -> C2 (agent, MPS) -> M9 extraction (ml, MPS) -> M10 (ml, freeride) -> I3 (agent, MPS).
+
+**MPS slot** (only the holder may load Qwen3-4B; one 4B process at a time; watchdog 16 GB RSS; stop if swap > 8 GB): **glassbox-ml (C0)**.
+
+| Task | Worker | Host | State |
+|-|-|-|-|
+| C0 4B bring-up | glassbox-ml (reassigned from agent; agent is on I2) | mac MPS | running |
+| C1 4B baseline suite | glassbox-agent | mac MPS | waiting on C0 and I2 |
+| C2 4B runtime traces | glassbox-agent | mac MPS | waiting on C1 |
+| M9 4B feature extraction | glassbox-ml | mac MPS | waiting on C2 |
+| M10 4B probe + threshold | glassbox-ml | freeride | waiting on M9 |
+| I3 4B guard | glassbox-agent | mac MPS | waiting on M10 |
+
+## Week 2a: probe hardening on Qwen3-0.6B, long jobs on freeride
 
 Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in parallel; M6 after B1; M7 after M6; I2 after M7; M8 any time. Qwen3-4B is still unapproved.
 
