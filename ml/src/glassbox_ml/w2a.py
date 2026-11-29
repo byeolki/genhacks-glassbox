@@ -29,9 +29,10 @@ from pathlib import Path
 import numpy as np
 
 from glassbox_ml import pooled
-from glassbox_ml.contract import FEATURE_DELTA_USER_TOOL_LAST, ProbeMeta
+from glassbox_ml.bands import band_tensor, center_features
+from glassbox_ml.contract import ProbeMeta
 from glassbox_ml.data import traces as trace_module
-from glassbox_ml.data.schema import HELD_OUT_FAMILIES, Record, read_jsonl
+from glassbox_ml.data.schema import HELD_OUT_FAMILIES, TRAINING_FAMILIES, Record, read_jsonl
 from glassbox_ml.data.slots import mask_slot_values
 from glassbox_ml.data.synth import MATCHED_CLEAN_POOLS
 from glassbox_ml.data.traces import (
@@ -65,8 +66,8 @@ from glassbox_ml.metrics import (
     threshold_at_fpr,
 )
 from glassbox_ml.pipeline import git_state, load_training, save_training
-from glassbox_ml.probe import Probe
-from glassbox_ml.selection import LinearParams, fit_linear
+from glassbox_ml.probe import Probe, feature_name
+from glassbox_ml.selection import LinearParams, assign_folds, best_c, fit_linear, lofo_grid
 from glassbox_ml.tfidf import TfidfSettings, fit_tfidf_lofo
 
 SYNTHETIC_SPLITS: tuple[str, ...] = ("train", "val", "test_id", "test_ood")
@@ -142,6 +143,7 @@ class W2aConfig:
     tfidf: TfidfSettings
     threshold_rule: str = "calibration_1pct"
     external_v2_path: str | None = None
+    band_halfwidth: int = 0
 
     @classmethod
     def from_json(cls, path: Path) -> W2aConfig:
@@ -363,6 +365,46 @@ def _logit(probability: float) -> float:
     return math.log(probability / (1.0 - probability))
 
 
+def band_view(data: SplitData, halfwidth: int) -> SplitData:
+    """The split with its delta replaced by band features (index `i` is center `i + h`)."""
+    if halfwidth == 0:
+        return data
+    return SplitData(data.records, band_tensor(data.delta, halfwidth), data.num_tokens)
+
+
+def recenter(training: TrainingResult, halfwidth: int) -> TrainingResult:
+    """Re-key a band-view training result by center layer."""
+    if halfwidth == 0:
+        return training
+    return replace(
+        training,
+        chosen_layer=training.chosen_layer + halfwidth,
+        grid={layer + halfwidth: results for layer, results in training.grid.items()},
+        per_layer={layer + halfwidth: frozen for layer, frozen in training.per_layer.items()},
+    )
+
+
+def layer0_baseline(splits: Mapping[str, SplitData], config: W2aConfig) -> ScoredModel:
+    """Single-layer embedding probe with its own LOFO C, whatever the frozen feature is."""
+    train = splits[COMBINED_TRAIN]
+    folds = assign_folds(train.records, TRAINING_FAMILIES, config.seed)
+    grid = lofo_grid(
+        train.delta[:, :1],
+        train.labels,
+        folds,
+        config.c_grid,
+        max_iter=config.max_iter,
+        seed=config.seed,
+        target_fpr=config.target_fpr,
+        n_jobs=config.n_jobs,
+    )
+    params = fit_linear(
+        train.delta[:, 0], train.labels, best_c(grid[0]), config.max_iter, config.seed
+    )
+    scores = _layer_scores(params, splits, 0)
+    return ScoredModel(scores, rule_threshold(scores, splits, config.rule))
+
+
 def rule_threshold(
     scores: Mapping[str, np.ndarray], splits: Mapping[str, SplitData], rule: ThresholdRule
 ) -> float:
@@ -377,17 +419,27 @@ def run_training(bundle: W2aBundle, config: W2aConfig) -> tuple[TrainingResult, 
     `THRESHOLD_RULES`, for side-by-side reporting.
     """
     splits = bundle.splits
-    selected = train_probes({"train": splits[COMBINED_TRAIN], "val": splits[CALIBRATION]}, config)
+    width = config.band_halfwidth
+    selected = recenter(
+        train_probes(
+            {
+                "train": band_view(splits[COMBINED_TRAIN], width),
+                "val": band_view(splits[CALIBRATION], width),
+            },
+            config,
+        ),
+        width,
+    )
     per_layer = {
         layer: FrozenLinear(
             frozen.params,
             frozen.c_value,
-            rule_threshold(_layer_scores(frozen.params, splits, layer), splits, config.rule),
+            rule_threshold(_layer_scores(frozen.params, splits, layer, width), splits, config.rule),
         )
         for layer, frozen in selected.per_layer.items()
     }
     training = replace(selected, per_layer=per_layer)
-    chosen_scores = _layer_scores(training.chosen.params, splits, training.chosen_layer)
+    chosen_scores = _layer_scores(training.chosen.params, splits, training.chosen_layer, width)
     alternatives = {
         name: rule_threshold(chosen_scores, splits, rule) for name, rule in THRESHOLD_RULES.items()
     }
@@ -399,7 +451,7 @@ def save_probe(training: TrainingResult, config: W2aConfig) -> Path:
     meta = ProbeMeta(
         model_id=config.model_id,
         layer=training.chosen_layer,
-        feature=FEATURE_DELTA_USER_TOOL_LAST,
+        feature=feature_name(config.band_halfwidth),
         threshold=_sigmoid(chosen.threshold_logit),
         train_config_hash=config.fingerprint(),
         created=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -427,9 +479,12 @@ def _scored(splits: Mapping[str, SplitData]) -> list[str]:
 
 
 def _layer_scores(
-    params: LinearParams, splits: Mapping[str, SplitData], layer: int
+    params: LinearParams, splits: Mapping[str, SplitData], layer: int, halfwidth: int = 0
 ) -> dict[str, np.ndarray]:
-    return {split: params.logits(splits[split].delta[:, layer]) for split in _scored(splits)}
+    return {
+        split: params.logits(center_features(splits[split].delta, layer, halfwidth))
+        for split in _scored(splits)
+    }
 
 
 def length_features(data: SplitData) -> np.ndarray:
@@ -607,8 +662,8 @@ def evaluate_w2a(
     """Score frozen models once on every evaluation split; deterministic metrics body."""
     splits = bundle.splits
     chosen = training.chosen
-    probe_scores = _layer_scores(chosen.params, splits, training.chosen_layer)
-    layer0 = training.per_layer[0]
+    width = config.band_halfwidth
+    probe_scores = _layer_scores(chosen.params, splits, training.chosen_layer, width)
     models = {
         "probe": ScoredModel(probe_scores, chosen.threshold_logit),
         **{
@@ -618,7 +673,7 @@ def evaluate_w2a(
         "w1_probe": _w1_model(splits, config),
         "tfidf": _tfidf_model(splits, config, masked=False),
         "tfidf_masked": _tfidf_model(splits, config, masked=True),
-        "layer0": ScoredModel(_layer_scores(layer0.params, splits, 0), layer0.threshold_logit),
+        "layer0": layer0_baseline(splits, config),
         "length": _length_model(splits, config),
     }
     per_layer = {
@@ -628,7 +683,9 @@ def evaluate_w2a(
             "lofo": training.grid[layer][frozen.c_value].to_dict(),
             "eval": score_report(
                 splits,
-                ScoredModel(_layer_scores(frozen.params, splits, layer), frozen.threshold_logit),
+                ScoredModel(
+                    _layer_scores(frozen.params, splits, layer, width), frozen.threshold_logit
+                ),
                 config,
                 ci=False,
             ),
@@ -638,16 +695,18 @@ def evaluate_w2a(
     train = splits[COMBINED_TRAIN]
     shuffled = np.random.default_rng(config.seed).permutation(train.labels)
     shuffled_params = fit_linear(
-        train.delta[:, training.chosen_layer],
+        center_features(train.delta, training.chosen_layer, width),
         shuffled,
         training.chosen_c,
         config.max_iter,
         config.seed,
     )
-    shuffled_scores = _layer_scores(shuffled_params, splits, training.chosen_layer)
+    shuffled_scores = _layer_scores(shuffled_params, splits, training.chosen_layer, width)
     body: dict[str, object] = {
         "selection": {
             "layer": training.chosen_layer,
+            "band_halfwidth": width,
+            "feature": feature_name(width),
             "c": training.chosen_c,
             "threshold_logit": chosen.threshold_logit,
             "threshold_probability": _sigmoid(chosen.threshold_logit),

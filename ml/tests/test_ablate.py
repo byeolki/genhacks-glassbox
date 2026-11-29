@@ -3,7 +3,8 @@ from collections.abc import Callable
 
 import numpy as np
 
-from glassbox_ml.ablate import band_tensor, center_features, run_ablations
+from glassbox_ml.ablate import run_ablations
+from glassbox_ml.bands import band_tensor, center_features
 from glassbox_ml.w2a import W2aBundle, W2aConfig
 
 ConfigFactory = Callable[[str], W2aConfig]

@@ -66,3 +66,37 @@ def test_score_rejects_mismatched_capture() -> None:
     wrong = Capture(np.zeros((NUM_STATES, HIDDEN + 1), np.float32), 1, 0, 2)
     with pytest.raises(ValueError, match="hidden size"):
         make_probe().score(wrong)
+
+
+def test_band_probe_scores_concatenated_adjacent_layers(tmp_path: Path) -> None:
+    from glassbox_ml.probe import band_halfwidth, feature_name
+
+    rng = np.random.default_rng(3)
+    meta = ProbeMeta("tiny", 1, feature_name(1), 0.5, "test", "2026-11-29")
+    width = NUM_STATES * HIDDEN
+    probe = Probe(
+        rng.normal(size=width), 0.2, rng.normal(size=width), rng.uniform(0.5, 2, width), meta
+    )
+    sample = make_capture(5)
+    x = (sample.delta[0:3].reshape(-1).astype(np.float64) - probe.mean) / probe.scale
+    expected = 1.0 / (1.0 + np.exp(-(x @ probe.coef + 0.2)))
+    assert probe.score(sample) == pytest.approx(expected, rel=1e-12)
+    path = tmp_path / "band.npz"
+    probe.save(path)
+    assert Probe.load(path).score(sample) == probe.score(sample)
+    assert band_halfwidth(feature_name(0)) == 0 and band_halfwidth(feature_name(2)) == 2
+
+
+@pytest.mark.parametrize("feature", ["delta_user_tool_mean", "delta_user_tool_last_band0"])
+def test_unknown_probe_features_are_rejected(feature: str) -> None:
+    meta = ProbeMeta("tiny", 1, feature, 0.5, "test", "2026-11-29")
+    with pytest.raises(ValueError, match="unsupported"):
+        Probe(np.ones(HIDDEN), 0.0, np.zeros(HIDDEN), np.ones(HIDDEN), meta)
+
+
+def test_band_probe_needs_room_below_its_layer() -> None:
+    from glassbox_ml.probe import feature_name
+
+    meta = ProbeMeta("tiny", 0, feature_name(1), 0.5, "test", "2026-11-29")
+    with pytest.raises(ValueError, match="room"):
+        Probe(np.ones(3 * HIDDEN), 0.0, np.zeros(3 * HIDDEN), np.ones(3 * HIDDEN), meta)

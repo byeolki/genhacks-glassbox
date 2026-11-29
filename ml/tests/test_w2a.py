@@ -112,3 +112,29 @@ def test_unknown_threshold_rule_is_rejected(
 ) -> None:
     with pytest.raises(ValueError, match="threshold_rule"):
         replace(w2a_config_factory(w1_probe), threshold_rule="median")
+
+
+def test_band_training_keys_by_center_and_freezes_a_band_probe(
+    w1_probe: str,
+    w2a_config_factory: ConfigFactory,
+    w2a_bundle_factory: BundleFactory,
+    tmp_path,
+) -> None:
+    from glassbox_ml.contract import Capture
+    from glassbox_ml.probe import Probe
+    from glassbox_ml.w2a import save_probe
+
+    config = replace(
+        w2a_config_factory(w1_probe), band_halfwidth=1, probe_path=str(tmp_path / "band.npz")
+    )
+    bundle = w2a_bundle_factory(calibration_seed=100)
+    training, alternatives = run_training(bundle, config)
+    assert training.chosen_layer == SIGNAL_LAYER
+    assert set(training.per_layer) == {SIGNAL_LAYER}
+    body = evaluate_w2a(bundle, training, alternatives, config)
+    assert body["selection"]["feature"] == "delta_user_tool_last_band1"
+    probe = Probe.load(save_probe(training, config))
+    sample = bundle.splits["trace_test"]
+    capture = Capture(sample.delta[0], probe_position=1, anchor_position=0, num_tokens=2)
+    logits = training.chosen.params.logits(sample.delta[:1, 0:3].reshape(1, -1))
+    assert probe.score(capture) == pytest.approx(1 / (1 + np.exp(-logits[0])), rel=1e-12)

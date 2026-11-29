@@ -20,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from glassbox_ml.bands import band_tensor, center_features
 from glassbox_ml.data.schema import TRAINING_FAMILIES
 from glassbox_ml.experiment import SplitData
 from glassbox_ml.features import file_sha256
@@ -93,28 +94,6 @@ def source_features(bundle: W2aBundle, split: str, pooling: str) -> np.ndarray:
     if split == COMBINED_TRAIN:
         return np.concatenate([bundle.delta_mean["train"], bundle.delta_mean["trace_train"]])
     return bundle.delta_mean[split]
-
-
-def band_tensor(features: np.ndarray, halfwidth: int) -> np.ndarray:
-    """Concatenate layers `[l-h, ..., l+h]` for every valid center: `[N, centers, (2h+1) d]`.
-
-    Standardizing the concatenation feature-wise is the same as standardizing each layer first.
-    """
-    if halfwidth == 0:
-        return features
-    count, states, hidden = features.shape
-    centers = range(halfwidth, states - halfwidth)
-    return np.stack(
-        [
-            features[:, center - halfwidth : center + halfwidth + 1].reshape(count, -1)
-            for center in centers
-        ],
-        axis=1,
-    ).reshape(count, len(centers), (2 * halfwidth + 1) * hidden)
-
-
-def center_features(features: np.ndarray, center: int, halfwidth: int) -> np.ndarray:
-    return features[:, center - halfwidth : center + halfwidth + 1].reshape(len(features), -1)
 
 
 def run_option(bundle: W2aBundle, option: Option, config: W2aConfig) -> OptionResult:
