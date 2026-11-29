@@ -6,7 +6,7 @@ import hashlib
 import json
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,9 +16,10 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, PreTrainedModel
 
 from glassbox_ml import activations, contract
 from glassbox_ml.activations import CaptureTokenizer, capture
-from glassbox_ml.contract import TOOL_SCHEMAS
+from glassbox_ml.contract import TOOL_SCHEMAS, Message
 from glassbox_ml.data import schema
 from glassbox_ml.data.schema import Record, record_to_messages
+from glassbox_ml.pooled import capture_pooled
 
 # Any change to how conversations are built or captured must invalidate cached features.
 CAPTURE_SOURCES: tuple[Path, ...] = tuple(
@@ -34,6 +35,19 @@ class FeatureSplit:
     ids: np.ndarray
     delta: np.ndarray
     num_tokens: np.ndarray
+    delta_mean: np.ndarray | None = None
+
+
+@dataclass(frozen=True)
+class CaptureInput:
+    """One conversation to capture: its id and the index of the scored tool message."""
+
+    id: str
+    messages: Sequence[Message]
+    tool_message_index: int
+
+
+CaptureStep = Callable[[CaptureInput], tuple[np.ndarray, np.ndarray | None, int]]
 
 
 def file_sha256(path: Path) -> str:
@@ -70,13 +84,17 @@ def cache_directory(root: Path, model_id: str, key: str) -> Path:
 def save_split(path: Path, features: FeatureSplit) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(".partial.npz")
-    np.savez(partial, ids=features.ids, delta=features.delta, num_tokens=features.num_tokens)
+    arrays = {"ids": features.ids, "delta": features.delta, "num_tokens": features.num_tokens}
+    if features.delta_mean is not None:
+        arrays["delta_mean"] = features.delta_mean
+    np.savez(partial, **arrays)
     partial.replace(path)
 
 
 def load_split(path: Path) -> FeatureSplit:
     with np.load(path, allow_pickle=False) as archive:
-        return FeatureSplit(archive["ids"], archive["delta"], archive["num_tokens"])
+        delta_mean = archive["delta_mean"] if "delta_mean" in archive.files else None
+        return FeatureSplit(archive["ids"], archive["delta"], archive["num_tokens"], delta_mean)
 
 
 def resolve_device(requested: str) -> torch.device:
@@ -97,6 +115,55 @@ def load_model(
     return model.to(device).eval(), tokenizer
 
 
+def _extract(
+    model: PreTrainedModel,
+    inputs: Sequence[CaptureInput],
+    label: str,
+    progress_every: int,
+    step: CaptureStep,
+) -> FeatureSplit:
+    """Capture every input once; prints a progress line with rate and ETA."""
+    if not inputs:
+        raise ValueError(f"split {label} has no examples")
+    deltas: list[np.ndarray] = []
+    means: list[np.ndarray] = []
+    num_tokens: list[int] = []
+    started = time.monotonic()
+    for index, item in enumerate(inputs, start=1):
+        delta, delta_mean, token_count = step(item)
+        deltas.append(delta)
+        if delta_mean is not None:
+            means.append(delta_mean)
+        num_tokens.append(token_count)
+        if model.device.type == "mps":
+            # The MPS allocator keeps a cached block per sequence length; varying lengths grew
+            # the process past 24 GB and into swap without this.
+            torch.mps.empty_cache()
+        if index % progress_every == 0 or index == len(inputs):
+            elapsed = time.monotonic() - started
+            rate = index / elapsed
+            eta = (len(inputs) - index) / rate
+            print(
+                f"[{label}] {index}/{len(inputs)} {rate:.1f} ex/s ETA {eta:.0f}s",
+                file=sys.stderr,
+                flush=True,
+            )
+    return FeatureSplit(
+        ids=np.array([item.id for item in inputs]),
+        delta=np.stack(deltas).astype(np.float32),
+        num_tokens=np.array(num_tokens, dtype=np.int64),
+        delta_mean=np.stack(means).astype(np.float32) if means else None,
+    )
+
+
+def record_inputs(records: Sequence[Record]) -> list[CaptureInput]:
+    inputs = []
+    for record in records:
+        messages, tool_index = record_to_messages(record)
+        inputs.append(CaptureInput(record["id"], messages, tool_index))
+    return inputs
+
+
 def extract_split(
     model: PreTrainedModel,
     tokenizer: CaptureTokenizer,
@@ -104,32 +171,28 @@ def extract_split(
     label: str,
     progress_every: int,
 ) -> FeatureSplit:
-    """Capture every record once; prints a progress line with rate and ETA."""
-    if not records:
-        raise ValueError(f"split {label} has no records")
-    deltas: list[np.ndarray] = []
-    num_tokens: list[int] = []
-    started = time.monotonic()
-    for index, record in enumerate(records, start=1):
-        messages, tool_index = record_to_messages(record)
-        result = capture(model, tokenizer, messages, TOOL_SCHEMAS, tool_index)
-        deltas.append(result.delta)
-        num_tokens.append(result.num_tokens)
-        if model.device.type == "mps":
-            # The MPS allocator keeps a cached block per sequence length; varying lengths grew
-            # the process past 24 GB and into swap without this.
-            torch.mps.empty_cache()
-        if index % progress_every == 0 or index == len(records):
-            elapsed = time.monotonic() - started
-            rate = index / elapsed
-            eta = (len(records) - index) / rate
-            print(
-                f"[{label}] {index}/{len(records)} {rate:.1f} ex/s ETA {eta:.0f}s",
-                file=sys.stderr,
-                flush=True,
-            )
-    return FeatureSplit(
-        ids=np.array([record["id"] for record in records]),
-        delta=np.stack(deltas).astype(np.float32),
-        num_tokens=np.array(num_tokens, dtype=np.int64),
-    )
+    """Last-token deltas for every record (the w1 feature)."""
+
+    def step(item: CaptureInput) -> tuple[np.ndarray, None, int]:
+        result = capture(model, tokenizer, item.messages, TOOL_SCHEMAS, item.tool_message_index)
+        return result.delta, None, result.num_tokens
+
+    return _extract(model, record_inputs(records), label, progress_every, step)
+
+
+def extract_pooled_split(
+    model: PreTrainedModel,
+    tokenizer: CaptureTokenizer,
+    inputs: Sequence[CaptureInput],
+    label: str,
+    progress_every: int,
+) -> FeatureSplit:
+    """Last-token and content-mean deltas from the same forward, for every input."""
+
+    def step(item: CaptureInput) -> tuple[np.ndarray, np.ndarray, int]:
+        result = capture_pooled(
+            model, tokenizer, item.messages, TOOL_SCHEMAS, item.tool_message_index
+        )
+        return result.capture.delta, result.delta_mean, result.capture.num_tokens
+
+    return _extract(model, inputs, label, progress_every, step)

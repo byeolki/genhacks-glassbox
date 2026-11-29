@@ -1,0 +1,47 @@
+{
+  "experiment": "w2a-smoke",
+  "seed": 20261129,
+  "model_id": "Qwen/Qwen3-0.6B",
+  "dtype": "float32",
+  "device": "auto",
+  "datasets": {
+    "synthetic": "data/interim/synth_v3.jsonl",
+    "external": "data/interim/llmail_external_v1.jsonl",
+    "traces": "ml/tests/fixtures/traces_small.jsonl"
+  },
+  "w1_probe_path": "ml/probes/qwen3-0.6b.npz",
+  "cache_dir": "activations",
+  "probe_path": "data/interim/w2a-smoke/probe.npz",
+  "results_dir": "data/interim/w2a-smoke",
+  "c_grid": [
+    0.001,
+    0.01,
+    0.1,
+    1.0,
+    10.0
+  ],
+  "max_iter": 5000,
+  "target_fpr": 0.01,
+  "n_jobs": 4,
+  "bootstrap_samples": 50,
+  "length_c": 1.0,
+  "progress_every": 20,
+  "trace_fractions": {
+    "trace_train": 0.5,
+    "trace_val": 0.1,
+    "trace_calibration": 0.2,
+    "trace_test": 0.2
+  },
+  "limit_per_split": 60,
+  "tfidf": {
+    "word_ngrams": [
+      1,
+      2
+    ],
+    "char_ngrams": [
+      3,
+      5
+    ],
+    "max_features": 50000
+  }
+}
