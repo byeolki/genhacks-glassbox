@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Literal, Protocol
 
 import torch
@@ -12,6 +13,8 @@ from transformers import (
     PreTrainedModel,
     PreTrainedTokenizerBase,
 )
+
+from glassbox_ml.model_profile import ModelProfile, load_profiled_model
 
 DEFAULT_MAX_NEW_TOKENS = 512
 
@@ -53,6 +56,13 @@ class HFAgentModel:
         self.hf_model = hf_model
         self.tokenizer = tokenizer
         self.max_new_tokens = max_new_tokens
+
+    @classmethod
+    def from_profile(cls, path: Path) -> HFAgentModel:
+        """Load the model a profile pins (model, revision, dtype, device, generation limit)."""
+        profile = ModelProfile.from_json(path)
+        hf_model, tokenizer = load_profiled_model(profile)
+        return cls(hf_model, tokenizer, profile.max_new_tokens)
 
     @classmethod
     def load(
