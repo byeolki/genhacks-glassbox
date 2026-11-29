@@ -6,7 +6,7 @@ Updated: 2026-11-29 (conductor)
 
 Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-11-29). Order: C0 (MPS) -> C1 -> C2 (agent, MPS) -> M9 extraction (ml, MPS) -> M10 (ml, freeride) -> I3 (agent, MPS).
 
-**MPS slot** (only the holder may load Qwen3-4B; one 4B process at a time; watchdog 16 GB RSS; stop if swap > 8 GB): **glassbox-ml (one C0 retry; swap was 6.6 GB at 16:50 KST)**.
+**MPS slot** (only the holder may load Qwen3-4B; one 4B process at a time; watchdog 16 GB RSS; stop if swap > 8 GB): **free (C0 blocked; waiting for the owner)**.
 
 | Task | Worker | Host | State |
 |-|-|-|-|
@@ -19,7 +19,7 @@ Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in r
 | M10 4B probe + threshold | glassbox-ml | freeride | waiting on M9 |
 | I3 4B guard | glassbox-agent | mac MPS | waiting on M10 |
 
-- **Blocker (owner decision, plan open question), pending:** Mac swap over 8 GB on the first C0 load. Swap later fell to 6.6 GB, so the conductor allowed one retry with the direct-to-MPS loader and the same 8 GB watchdog; if it trips again, C0 stays stopped until the owner decides. Options: (a) owner frees memory (stop the livescope job, close the Simulator) or reboots, then retry with the direct-to-MPS loader; (b) change the stop rule to swap *growth* during the job (for example abort if swap rises by more than 3 GB or memory pressure turns critical) instead of the absolute 8 GB line. Conductor recommends (a) now, and (b) as the rule for long 4B jobs.
+- **Blocker (owner decision, plan open question):** Mac swap over 8 GB. Two loads tripped it: the first from 4.76 GB to 8.32 GB, and the retry (direct-to-MPS loader) from 6.58 GB to 8.89 GB within about 3 s, with the process at 8.2 GB, far below the 16 GB cap. Loading the 8 GB model makes macOS swap out other apps by about 2.3 GB, so with the owner's current workload it cannot stay under 8 GB. The 4B process is closed and swap is 8.5 GB now. Only the `<think>` render check passed; no timings yet. Details: `docs/reports/c0-4b-bringup.md` on work/ml (d437f13). Options: (a) owner frees memory (stop the livescope job, close the Simulator) or reboots, then retry with the direct-to-MPS loader; (b) change the stop rule to swap *growth* during the job (for example abort if swap rises by more than 3 GB or memory pressure turns critical) instead of the absolute 8 GB line. Conductor recommends (a) now, and (b) as the rule for long 4B jobs.
 
 ## Week 2a (done; summary `docs/reports/w2a-summary.md`): probe hardening on Qwen3-0.6B, long jobs on freeride
 
