@@ -12,6 +12,31 @@ What happened:
 
 Likely cause: the first version of `load_profiled_model` loaded the bf16 weights on the CPU and then moved them to MPS (`.to("mps")`), so both copies of the about 8 GB weights existed during the load. The loader now uses `device_map=profile.device`, which loads straight onto MPS. This is not yet verified on 4B, because the swap rule blocks a retry.
 
+## Retry (2026-11-29, MPS slot held again)
+
+- **Gate:** before the load, swap was 6.58 GB used (under the 7 GB gate), with 72% of memory free and the `livescope` agents idle.
+- **Run:** `GLASSBOX_RUN_4B=1 uv run pytest -m slow ml/tests/test_4b_slow.py`, under the watchdog sampling every second, with the `device_map="mps"` loader.
+- **Result:** tripped again. The first test, "render has no `<think>`", **passed**. The watchdog then stopped the process during the model load (exit 143). The 4B process is closed, and swap after the stop was 8.83 GB.
+
+Swap and memory curve during the load (process-tree memory footprint as `top` reports it, which includes MPS allocations):
+
+| time | process memory | swap used |
+|-|-|-|
+| 16:46:07 | 11 MB | 6,581 MB |
+| 16:46:09 | 288 MB | 6,581 MB |
+| 16:46:11 | 376 MB | 6,581 MB |
+| 16:46:14 | 5,746 MB | 6,741 MB |
+| 16:46:17 | 8,230 MB | **8,894 MB** (stopped) |
+
+- Loading the about 8 GB bf16 weights onto MPS added about **2.3 GB of swap in 3 s**, even with the direct-to-device loader. The process itself peaked at 8.2 GB, far under the 16 GB limit.
+- macOS makes room for the weights by swapping other apps. From a 6.6 GB baseline, the 8 GB swap line cannot hold for any 4B load on this Mac. From a near-zero baseline (after a reboot), the same load would land near 2–3 GB of swap.
+- No timings or other template checks were measured. The projected hours above are still the plan's estimate.
+
+The slot is free. **Owner decision (plan open question):**
+1. reboot or close apps so swap starts near zero, then retry under the same 8 GB rule;
+2. change the rule to a swap-growth limit, for example at most 3 GB growth over the starting level, with the 16 GB memory cap kept;
+3. raise the absolute swap line, for example to 10 GB, for 4B jobs.
+
 ## What is done
 
 - **Download:** `hf download Qwen/Qwen3-4B-Instruct-2507` into the default HF cache. That is 7.5 GB, at snapshot revision **`cdbee75f17c01a7cc42f958dc650907174af0554`**. `config.json` gives 36 layers, hidden size 2560, `torch_dtype` bfloat16, and tied embeddings.
@@ -64,7 +89,7 @@ These are the w2b plan's own ranges, not my numbers. They must be replaced by th
 | `hf download Qwen/Qwen3-4B-Instruct-2507` | ok, 7.5 GB, revision `cdbee75f…` |
 | `uv run ruff check .`, `uv run ruff format --check .` | clean, 116 files |
 | `uv run pytest -m "not slow"` | 290 passed, 11 deselected |
-| `GLASSBOX_RUN_4B=1 uv run pytest -m slow ml/tests/test_4b_slow.py` (under the watchdog) | stopped by the watchdog at swap 8.32 GB (process at 6.4 GB) |
+| `GLASSBOX_RUN_4B=1 uv run pytest -m slow ml/tests/test_4b_slow.py` (under the watchdog) | first try: stopped at swap 8.32 GB (process 6.4 GB). Retry with the `device_map` loader: the `<think>` check passed, then stopped at swap 8.89 GB (process 8.2 GB) |
 | `GLASSBOX_RUN_4B=1 uv run pytest -m slow agent/tests/test_4b_slow.py` | not run (swap rule) |
 | `uv run python -m glassbox_ml.bench --profile ml/configs/models/qwen3-4b.json` | not run (swap rule) |
 
