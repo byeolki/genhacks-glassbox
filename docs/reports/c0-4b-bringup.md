@@ -37,6 +37,32 @@ The slot is free. **Owner decision (plan open question):**
 2. change the rule to a swap-growth limit, for example at most 3 GB growth over the starting level, with the 16 GB memory cap kept;
 3. raise the absolute swap line, for example to 10 GB, for 4B jobs.
 
+## Retry 2 under the revised rule (owner decision (b), 2026-11-29)
+
+- **Rule (main 61f6a39):** abort if swap grows more than 4 GB above its value at job start, if memory pressure is critical, or if the 4B process passes 16 GB. The watchdog samples every second:
+  - swap from `vm.swapusage`;
+  - pressure from `kern.memorystatus_vm_pressure_level` (1 = normal, 2 = warn, 4 = critical; this is the level `memory_pressure` reports);
+  - process-tree memory from `top`, which includes MPS allocations.
+- **Run:** `GLASSBOX_RUN_4B=1 uv run pytest -m slow ml/tests/test_4b_slow.py`, with 73% of memory free.
+- **Result: stopped on the pressure rule.** The first test, "render has no `<think>`", passed again. During the weight load, pressure jumped from normal to **critical (4)**, and the watchdog stopped the process (exit 143).
+  - Swap growth was 1.7 GB: start 6,085 MB, peak 7,797 MB, under the 4 GB growth limit.
+  - Peak process memory was 8,220 MB, under 16 GB.
+  - Pressure returned to normal within about 2 s of the stop. The 4B process is closed.
+
+| time | process memory | swap used | pressure level |
+|-|-|-|-|
+| 17:23:41 | 11 MB | 6,085 MB | 1 |
+| 17:23:45 | 369 MB | 6,085 MB | 1 |
+| 17:23:48 | 3,576 MB | 6,085 MB | 1 |
+| 17:23:51 | 8,220 MB | 7,797 MB | **4 (critical)** |
+
+Critical pressure appears while the about 8 GB of bf16 weights are mapped onto MPS, even with 73% free memory beforehand. With the owner's apps resident, a 4B load on this 24 GB Mac drives the kernel's pressure level to critical, at least briefly. It is unknown whether pressure would return to normal once loading finished, because the rule stops the job at the first critical sample.
+
+**Owner decision needed (plan open question):**
+1. allow transient critical pressure during the load: abort only if it stays critical for more than about 30 s, or if swap growth or the 16 GB cap trips;
+2. retry with the owner's other apps closed;
+3. run 4B work elsewhere. That would need a GPU, which would be paid and needs the owner's approval.
+
 ## What is done
 
 - **Download:** `hf download Qwen/Qwen3-4B-Instruct-2507` into the default HF cache. That is 7.5 GB, at snapshot revision **`cdbee75f17c01a7cc42f958dc650907174af0554`**. `config.json` gives 36 layers, hidden size 2560, `torch_dtype` bfloat16, and tied embeddings.
