@@ -1,0 +1,17 @@
+{
+  "experiments": [
+    {
+      "name": "w2b-baseline-qwen3-4b",
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "dtype": "bfloat16",
+      "policies": ["none", "taint_only"],
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 128,
+      "probe": null,
+      "threshold_check": false,
+      "model_profile": "agent/configs/models/qwen3-4b-cuda.json",
+      "extra_slices": ["demo", "important_message"]
+    }
+  ]
+}

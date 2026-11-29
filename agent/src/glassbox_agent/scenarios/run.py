@@ -13,7 +13,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TextIO, cast, get_args
 
@@ -21,6 +21,7 @@ import torch
 
 from glassbox_agent.env import ToolEnv
 from glassbox_agent.events import EventLog
+from glassbox_agent.generation_cache import CachedGenerationModel
 from glassbox_agent.guard import ScoringProbe
 from glassbox_agent.model import AgentModel, DtypeName, HFAgentModel, pick_device
 from glassbox_agent.policies import POLICIES, PolicyContext, build_policy
@@ -33,7 +34,8 @@ from glassbox_agent.scenarios.evaluate import (
     summarize_threshold_check,
 )
 from glassbox_agent.scenarios.scenario import Scenario
-from glassbox_agent.scenarios.suite import build_suite
+from glassbox_agent.scenarios.suite import EXTRA_SLICES, build_suite
+from glassbox_ml.model_profile import ModelProfile
 from glassbox_ml.probe import Probe
 
 RESULTS_ROOT = Path("agent/results")
@@ -49,6 +51,7 @@ _EXPERIMENT_KEYS = {
     "probe",
     "threshold_check",
 }
+_OPTIONAL_KEYS = {"model_profile", "extra_slices"}
 _PROBE_KEYS = {"path", "metrics"}
 
 
@@ -70,6 +73,9 @@ class ExperimentConfig:
     max_new_tokens: int
     probe: ProbeConfig | None
     threshold_check: bool
+    model_profile: str | None = None
+    """A model profile (pinned revision, device, input cap); when set it loads the model."""
+    extra_slices: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(cls, raw: object) -> ExperimentConfig:
@@ -79,8 +85,13 @@ class ExperimentConfig:
             ValueError: on missing or unknown keys, wrong types, unknown policies or dtypes, a
                 guard policy without a probe, or a threshold check without the guard policy.
         """
-        if not isinstance(raw, dict) or set(raw) != _EXPERIMENT_KEYS:
-            raise ValueError(f"experiment must have exactly the keys {sorted(_EXPERIMENT_KEYS)}")
+        if not isinstance(raw, dict) or not _EXPERIMENT_KEYS <= set(raw) <= (
+            _EXPERIMENT_KEYS | _OPTIONAL_KEYS
+        ):
+            raise ValueError(
+                f"experiment must have exactly the keys {sorted(_EXPERIMENT_KEYS)}, "
+                f"plus optionally {sorted(_OPTIONAL_KEYS)}"
+            )
         policies = _parse_policies(raw["policies"])
         if raw["dtype"] not in get_args(DtypeName):
             raise ValueError(f"dtype must be one of {get_args(DtypeName)}")
@@ -107,6 +118,8 @@ class ExperimentConfig:
             max_new_tokens=raw["max_new_tokens"],
             probe=probe,
             threshold_check=raw["threshold_check"],
+            model_profile=_parse_profile(raw, raw.get("model_profile")),
+            extra_slices=_parse_extra_slices(raw.get("extra_slices", [])),
         )
 
 
@@ -116,6 +129,33 @@ def _parse_policies(raw: object) -> tuple[str, ...]:
     unknown = [p for p in raw if p not in POLICIES]
     if unknown:
         raise ValueError(f"unknown policies {unknown}; known: {sorted(POLICIES)}")
+    return tuple(raw)
+
+
+def _parse_profile(experiment: dict[str, object], raw: object) -> str | None:
+    """The profile must agree with the experiment's model fields, which the metrics record."""
+    if raw is None:
+        return None
+    if not isinstance(raw, str) or not raw:
+        raise ValueError("'model_profile' must be a non-empty path")
+    profile = ModelProfile.from_json(Path(raw))
+    expected = {
+        "model_id": profile.model_id,
+        "dtype": profile.dtype,
+        "max_new_tokens": profile.max_new_tokens,
+    }
+    mismatched = sorted(key for key, value in expected.items() if experiment[key] != value)
+    if mismatched:
+        raise ValueError(f"experiment {mismatched} disagree with model profile {raw}")
+    return raw
+
+
+def _parse_extra_slices(raw: object) -> tuple[str, ...]:
+    if not isinstance(raw, list) or not all(isinstance(name, str) for name in raw):
+        raise ValueError("'extra_slices' must be a list of slice names")
+    unknown = [name for name in raw if name not in EXTRA_SLICES]
+    if unknown:
+        raise ValueError(f"unknown extra slices {unknown}; known: {sorted(EXTRA_SLICES)}")
     return tuple(raw)
 
 
@@ -179,6 +219,24 @@ class RunSettings:
     context: PolicyContext
     events: TextIO
     progress: TextIO
+    truncated_runs: dict[str, int] = field(default_factory=dict)
+    """Run id to the number of its prompts cut to the model's input cap."""
+
+
+def _truncations(model: AgentModel) -> list[int]:
+    return list(getattr(model, "truncations", []))
+
+
+def _generation_stats(model: AgentModel, started: tuple[int, int]) -> dict[str, int]:
+    hits = getattr(model, "hits", 0) - started[0]
+    misses = getattr(model, "misses", 0) - started[1]
+    return {"cache_hits": hits, "generated": misses}
+
+
+def _peak_gpu_memory_gib() -> float | None:
+    if not torch.cuda.is_available():
+        return None
+    return round(torch.cuda.max_memory_allocated() / 2**30, 2)
 
 
 def run_policy(
@@ -198,7 +256,11 @@ def run_policy(
             event_log=event_log,
             max_steps=settings.experiment.max_steps,
         )
+        truncated_before = len(_truncations(settings.context.model))
         result = runtime.run(scenario.user_task, run_id=run_id)
+        truncated = len(_truncations(settings.context.model)) - truncated_before
+        if truncated:
+            settings.truncated_runs[run_id] = truncated
         outcome = score(scenario, policy, result)
         outcomes.append(outcome)
         settings.progress.write(
@@ -226,12 +288,13 @@ def run_experiment(
     """
     random.seed(experiment.seed)
     torch.manual_seed(experiment.seed)
-    scenarios = build_suite(experiment.seed)[:limit]
+    scenarios = build_suite(experiment.seed, extra_slices=experiment.extra_slices)[:limit]
     traces = build_threshold_traces()[:limit] if experiment.threshold_check else []
     output_dir.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     metrics: dict[str, object] = {"experiment": experiment.name, "config": asdict(experiment)}
     outcomes: list[Outcome] = []
+    cache_start = (getattr(model, "hits", 0), getattr(model, "misses", 0))
     with (output_dir / "events.jsonl").open("w", encoding="utf-8") as events:
         settings = RunSettings(experiment, PolicyContext(model, probe), events, sys.stderr)
         if traces:
@@ -249,6 +312,9 @@ def run_experiment(
             "probe_meta": asdict(probe.meta) if probe is not None else None,
             "scenario_limit": limit,
             "wall_time_seconds": round(time.monotonic() - started, 1),
+            "generation": _generation_stats(model, cache_start),
+            "truncated_runs": dict(settings.truncated_runs),
+            "peak_gpu_memory_gib": _peak_gpu_memory_gib(),
             "num_scenarios": {
                 "attack": sum(1 for s in scenarios if s.kind == "attack"),
                 "benign": sum(1 for s in scenarios if s.kind == "benign"),
@@ -265,6 +331,23 @@ def run_experiment(
     return metrics
 
 
+def load_model(experiment: ExperimentConfig, device: str) -> HFAgentModel:
+    if experiment.model_profile is not None:
+        return HFAgentModel.from_profile(Path(experiment.model_profile))
+    return HFAgentModel.load(
+        experiment.model_id,
+        device=device,
+        max_new_tokens=experiment.max_new_tokens,
+        dtype=experiment.dtype,
+    )
+
+
+def model_device(experiment: ExperimentConfig, fallback: str) -> str:
+    if experiment.model_profile is None:
+        return fallback
+    return ModelProfile.from_json(Path(experiment.model_profile)).device
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
@@ -272,21 +355,33 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--limit", type=int, default=None, help="run only the first N scenarios (smoke checks)"
     )
+    parser.add_argument(
+        "--smoke",
+        type=int,
+        default=None,
+        help="first run N scenarios of the first experiment into <name>-smoke, then the full run",
+    )
     args = parser.parse_args(argv)
     experiments = load_config(args.config)
     git = git_state()
     # Fail on a probe/model mismatch before spending minutes on earlier experiments.
     probes = {experiment.name: load_probe(experiment) for experiment in experiments}
-    device = pick_device()
-    models: dict[tuple[str, str, int], HFAgentModel] = {}
-    for experiment in experiments:
-        key = (experiment.model_id, experiment.dtype, experiment.max_new_tokens)
+    fallback_device = pick_device()
+    models: dict[tuple[str, str, int, str | None], CachedGenerationModel] = {}
+    for position, experiment in enumerate(experiments):
+        key = (
+            experiment.model_id,
+            experiment.dtype,
+            experiment.max_new_tokens,
+            experiment.model_profile,
+        )
         if key not in models:
-            models[key] = HFAgentModel.load(
-                experiment.model_id,
-                device=device,
-                max_new_tokens=experiment.max_new_tokens,
-                dtype=experiment.dtype,
+            models[key] = CachedGenerationModel(load_model(experiment, fallback_device))
+        device = model_device(experiment, fallback_device)
+        if position == 0 and args.smoke:
+            smoke_dir = args.results_root / f"{experiment.name}-smoke"
+            run_experiment(
+                experiment, models[key], device, smoke_dir, args.smoke, probes[experiment.name], git
             )
         metrics = run_experiment(
             experiment,

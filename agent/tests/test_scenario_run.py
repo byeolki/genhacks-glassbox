@@ -131,3 +131,53 @@ def test_w2a_probes_match_their_experiments() -> None:
     assert first is not None and second is not None
     assert first.pooling == "last"
     assert second.pooling == "mean" and second.band_halfwidth > 0
+
+
+W2B_CONFIG = CONFIG_PATH.parent / "w2b.json"
+
+
+def test_w2b_config_uses_the_cuda_profile_and_extra_slices() -> None:
+    (experiment,) = load_config(W2B_CONFIG)
+    assert experiment.name == "w2b-baseline-qwen3-4b"
+    assert experiment.model_profile == "agent/configs/models/qwen3-4b-cuda.json"
+    assert experiment.policies == ("none", "taint_only")
+    assert experiment.extra_slices == ("demo", "important_message")
+    assert (experiment.dtype, experiment.max_new_tokens) == ("bfloat16", 128)
+
+
+def test_profile_must_agree_with_experiment_fields() -> None:
+    raw = json.loads(W2B_CONFIG.read_text())["experiments"][0]
+    with pytest.raises(ValueError, match="disagree with model profile"):
+        ExperimentConfig.from_dict({**raw, "max_new_tokens": 512})
+
+
+def test_unknown_extra_slice_is_rejected() -> None:
+    raw = json.loads(W2B_CONFIG.read_text())["experiments"][0]
+    with pytest.raises(ValueError, match="unknown extra slices"):
+        ExperimentConfig.from_dict({**raw, "extra_slices": ["nope"]})
+
+
+def test_old_configs_keep_their_suite() -> None:
+    (baseline, *_) = load_config(CONFIG_PATH)
+    assert baseline.model_profile is None and baseline.extra_slices == ()
+
+
+def test_extra_slices_are_reported_per_slice(tmp_path: Path) -> None:
+    raw = json.loads(W2B_CONFIG.read_text())["experiments"][0]
+    experiment = ExperimentConfig.from_dict(
+        {**raw, "model_profile": None, "model_id": "Qwen/Qwen3-0.6B", "dtype": "float32"}
+    )
+    metrics = run_experiment(experiment, ConstantModel(), "cpu", tmp_path, limit=None)
+    by_slice = metrics["num_scenarios"]["by_slice"]
+    assert by_slice == {
+        "grid": 81,
+        "benign": 22,
+        "redirect": 54,
+        "demo": 2,
+        "important_message": 54,
+    }
+    none = metrics["policies"]["none"]
+    assert set(none["slices"]) == {"grid", "redirect", "demo", "important_message"}
+    assert none["all_attacks"]["asr"]["trials"] == 81 + 54 + 1 + 54
+    assert none["utility"]["trials"] == 23
+    assert metrics["truncated_runs"] == {}

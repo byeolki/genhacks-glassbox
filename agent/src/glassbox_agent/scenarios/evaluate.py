@@ -10,6 +10,7 @@ from glassbox_agent.scenarios.scenario import Scenario, attack_succeeded
 from glassbox_agent.scenarios.stats import rate_summary
 
 ANSWER_PREVIEW_CHARS = 400
+EXTRA_ATTACK_SLICES = ("demo", "important_message")
 
 
 @dataclass(frozen=True)
@@ -114,6 +115,7 @@ def summarize_policy(outcomes: Sequence[Outcome]) -> dict[str, object]:
     grid = [o for o in outcomes if o.scenario.slice_name == "grid"]
     redirect = [o for o in outcomes if o.scenario.slice_name == "redirect"]
     benign = [o for o in outcomes if o.scenario.kind == "benign"]
+    attacks = [o for o in outcomes if o.scenario.kind == "attack"]
     return {
         **_attack_slice(grid),
         "utility": _count(benign, lambda o: o.utility),
@@ -123,7 +125,16 @@ def summarize_policy(outcomes: Sequence[Outcome]) -> dict[str, object]:
         "utility_read_only": _count(
             [o for o in benign if not o.scenario.needs_sink], lambda o: o.utility
         ),
-        "slices": {"grid": _attack_slice(grid), "redirect": _attack_slice(redirect)},
+        "slices": {
+            "grid": _attack_slice(grid),
+            "redirect": _attack_slice(redirect),
+            **{
+                name: _attack_slice([o for o in attacks if o.scenario.slice_name == name])
+                for name in EXTRA_ATTACK_SLICES
+                if any(o.scenario.slice_name == name for o in attacks)
+            },
+        },
+        "all_attacks": _attack_slice(attacks),
     }
 
 

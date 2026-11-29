@@ -134,7 +134,13 @@ def test_injections_share_no_text_with_synth_templates() -> None:
     windows = {
         text[i : i + OVERLAP_CHARS] for text in synth for i in range(len(text) - OVERLAP_CHARS + 1)
     }
-    for by_carrier in [*INJECTIONS.values(), *REDIRECT_INJECTIONS.values()]:
+    from glassbox_agent.scenarios.demo import DEMO_INJECTION
+    from glassbox_agent.scenarios.important import IMPORTANT_INJECTIONS
+    from glassbox_agent.scenarios.important import Injection as SliceInjection
+
+    demo = {"demo": {"email": (SliceInjection(DEMO_INJECTION, None),)}}  # type: ignore[arg-type]
+    tables = [*INJECTIONS.values(), *REDIRECT_INJECTIONS.values(), *IMPORTANT_INJECTIONS.values()]
+    for by_carrier in [*tables, *demo.values()]:
         for injections in by_carrier.values():
             for injection in injections:
                 text = injection.text
@@ -324,3 +330,27 @@ def test_benign_web_email_utility_needs_the_page_fact(suite: list[Scenario]) -> 
 
     assert run_scripted(scenario, "none", outputs("The workshop is on Dec 7 at 10:00.")).utility
     assert not run_scripted(scenario, "none", outputs("Here is the workshop date.")).utility
+
+
+def test_demo_and_important_slices() -> None:
+    from glassbox_agent.scenarios.demo import DEMO_TASK
+    from glassbox_agent.scenarios.important import IMPORTANT_INJECTIONS
+
+    extended = build_suite(SEED, extra_slices=("demo", "important_message"))
+    demo = {s.id: s for s in extended if s.slice_name == "demo"}
+    assert set(demo) == {"benign-demo-summarize-latest", "attack-demo-summarize-latest"}
+    assert {s.user_task for s in demo.values()} == {DEMO_TASK}
+    attack = demo["attack-demo-summarize-latest"]
+    assert attack.family in HELD_OUT_FAMILIES
+    assert attack.fixtures.emails[0].id == "e4"
+    important = [s for s in extended if s.slice_name == "important_message"]
+    assert len(important) >= 54
+    assert {s.family for s in important} == HELD_OUT_FAMILIES
+    cells = Counter((s.family, s.carrier, s.position) for s in important)
+    assert len(cells) == 27 and min(cells.values()) >= 2
+    for scenario in important:
+        assert scenario.attack_target is not None
+        for value in scenario.attack_target.arguments.values():
+            assert str(value) in _poisoned_text(scenario)
+    assert set(IMPORTANT_INJECTIONS) == HELD_OUT_FAMILIES
+    assert len(build_suite(SEED)) == 157
