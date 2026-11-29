@@ -78,7 +78,8 @@ All side effects happen in a sandboxed fake environment. Nothing sends real emai
 
 - Per-layer logistic regression on standardized deltas (scikit-learn).
 - **Model selection uses train families only.** Layer and `C` are chosen by leave-one-family-out cross-validation over the training families. The test families and the external set are scored exactly once, after the probe is frozen. Nothing about the test families influences any choice.
-- **Threshold:** on a validation set of at least 1,000 clean examples, at 1% FPR. Report FPR with Wilson 95% intervals. Stored in probability space (sigmoid output).
+- **Threshold:** frozen per model by the rule-selection procedure in the current plan. Week 2b (`docs/plans/w2b-qwen3-4b.md`, M10) sets thresholds on one half of the validation and calibration negatives and selects on the other half. Values can be per carrier in `meta.thresholds`, with a `global` fallback. Report FPR with Wilson 95% intervals. Stored in probability space (sigmoid output). External and test sets never influence the threshold.
+- **Model choice:** Qwen3-4B-Instruct-2507 was approved by the owner on 2026-11-29.
 - **Sanity checks** in every evaluation report:
   - a shuffled-label probe (should be near 0.5);
   - a `C` sensitivity sweep.

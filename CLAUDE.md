@@ -46,6 +46,7 @@ paseo wait <agent-id> --timeout 300 --json
 - Never submit the Devpost entry, publish the demo video, send email, or contact the organizers. Only the user does that.
 - Never push to `origin`, open a PR, or force-push unless Aside relays the user's explicit instruction.
 - Long CPU jobs (over about 10 minutes on 0.6B) run on the home server through `scripts/freeride.sh`; read `docs/context/home-server.md` first and follow its rules.
+- Qwen3-4B jobs run on the Mac (MPS) one at a time: only the holder of the **MPS slot** named in `docs/reports/status.md` may load it.
 - Never rent GPUs (vast.ai or any cloud) or start any paid API usage beyond the configured keys. Aside asks the user first; record approved GPU runs in `docs/reports/status.md`.
 - Never commit `.env`, tokens, model weights, or activation dumps. Read keys from environment variables only. Trained probe files in `ml/probes/` (under 100 KB each) are the one exception and are committed.
 - `.env` exists only in the main checkout: `/Users/byeolki/Documents/Competitions/genhacks/glassbox/.env`. Worktrees load it from that absolute path (e.g. `set -a; source <path>; set +a`). Never print key values.
