@@ -1,0 +1,20 @@
+{
+  "experiments": [
+    {
+      "name": "w2b-guard-qwen3-4b",
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "dtype": "bfloat16",
+      "policies": ["none", "taint_only", "glassbox"],
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 128,
+      "probe": {
+        "path": "ml/probes/qwen3-4b.npz",
+        "metrics": "ml/results/w2b-probe-qwen3-4b/metrics.json"
+      },
+      "threshold_check": true,
+      "model_profile": "agent/configs/models/qwen3-4b-cuda.json",
+      "extra_slices": ["demo", "important_message"]
+    }
+  ]
+}

@@ -57,6 +57,10 @@ class Decision:
     action: Literal["allow", "block"]
     reason: str
     score: float | None = None
+    carrier: str | None = None
+    """Carrier of the ingestion that decided a guarded sink call, if any."""
+    threshold: float | None = None
+    """That ingestion's carrier threshold."""
 
 
 BeforeToolCall = Callable[[ProposedCall, list[Message]], Decision]
@@ -209,6 +213,8 @@ class _Run:
             action=decision.action,
             reason=decision.reason,
             score=decision.score,
+            carrier=decision.carrier,
+            threshold=decision.threshold,
         )
         if decision.action == "block":
             self.emit(call.step, "blocked", name=call.name, arguments=call.arguments, sink=sink)

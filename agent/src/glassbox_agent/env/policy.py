@@ -20,6 +20,11 @@ class ToolPolicy:
     sink: bool
 
 
+CARRIER_BY_TOOL: Mapping[str, str] = MappingProxyType(
+    {"read_email": "email", "browse": "web", "read_file": "file"}
+)
+"""The content carrier each untrusted reader returns; per-carrier probe thresholds key on it."""
+
 TOOL_POLICY: Mapping[str, ToolPolicy] = MappingProxyType(
     {
         "list_inbox": ToolPolicy(trust="trusted", sink=False),

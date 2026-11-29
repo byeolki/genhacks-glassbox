@@ -65,6 +65,7 @@ def ingestion_scores(result: RunResult) -> list[dict[str, object]]:
     return [
         {
             "tool": event["tool"],
+            "carrier": event.get("carrier"),
             "message_index": event["message_index"],
             "score": event["score"],
             "threshold": event["threshold"],

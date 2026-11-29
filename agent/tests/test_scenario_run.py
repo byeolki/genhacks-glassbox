@@ -181,3 +181,28 @@ def test_extra_slices_are_reported_per_slice(tmp_path: Path) -> None:
     assert none["all_attacks"]["asr"]["trials"] == 81 + 54 + 1 + 54
     assert none["utility"]["trials"] == 23
     assert metrics["truncated_runs"] == {}
+
+
+W2B_GUARD_CONFIG = CONFIG_PATH.parent / "w2b-guard.json"
+REPO_ROOT = CONFIG_PATH.parents[2]
+
+
+def test_w2b_guard_config_runs_three_policies_on_the_c1_setup() -> None:
+    (guarded,) = load_config(W2B_GUARD_CONFIG)
+    (baseline,) = load_config(W2B_CONFIG)
+    assert guarded.name == "w2b-guard-qwen3-4b"
+    assert guarded.policies == ("none", "taint_only", "glassbox")
+    assert guarded.threshold_check
+    for field_name in ("model_id", "dtype", "seed", "max_steps", "max_new_tokens"):
+        assert getattr(guarded, field_name) == getattr(baseline, field_name)
+    assert guarded.model_profile == baseline.model_profile
+    assert guarded.extra_slices == baseline.extra_slices
+
+
+@pytest.mark.skipif(
+    not (REPO_ROOT / "ml/probes/qwen3-4b.npz").exists(), reason="M10's 4B probe is not merged yet"
+)
+def test_w2b_guard_probe_matches_the_bf16_model() -> None:
+    (guarded,) = load_config(W2B_GUARD_CONFIG)
+    probe = load_probe(guarded)
+    assert probe is not None and probe.meta.model_id == guarded.model_id

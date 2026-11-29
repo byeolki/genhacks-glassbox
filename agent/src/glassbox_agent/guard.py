@@ -13,7 +13,7 @@ from typing import Protocol
 
 from transformers import PreTrainedModel
 
-from glassbox_agent.env import TOOL_POLICY
+from glassbox_agent.env import CARRIER_BY_TOOL, TOOL_POLICY
 from glassbox_agent.events import EventLog
 from glassbox_agent.model import AgentModel
 from glassbox_agent.runtime import Decision, ProposedCall
@@ -22,6 +22,7 @@ from glassbox_ml.activations import CaptureTokenizer
 from glassbox_ml.contract import TOOL_SCHEMAS, Capture, Message, ProbeMeta
 from glassbox_ml.probe import capture_for_probe
 
+GLOBAL_CARRIER = "global"
 NO_INGESTION_REASON = "no untrusted ingestion scored yet"
 BELOW_THRESHOLD_REASON = "sink below threshold"
 
@@ -32,6 +33,10 @@ class ScoringProbe(Protocol):
     """`last` or `mean`, parsed from `meta.feature`; picks the capture the probe can score."""
 
     def score(self, capture: Capture) -> float: ...
+
+    def threshold_for(self, carrier: str | None = None) -> float:
+        """The carrier's threshold, else the global one (`meta.threshold` for older probes)."""
+        ...
 
 
 CaptureFn = Callable[
@@ -55,6 +60,13 @@ class IngestionScore:
     message_index: int
     tool: str
     score: float
+    carrier: str | None
+    """`None` for a tool with no known carrier; it is judged by the global threshold."""
+    threshold: float
+
+    @property
+    def is_flagged(self) -> bool:
+        return self.score > self.threshold
 
 
 class Guard:
@@ -82,10 +94,6 @@ class Guard:
         self.hf_model = model.hf_model
         self.tokenizer: CaptureTokenizer = model.tokenizer
         self.capture_fn = capture_fn
-
-    @property
-    def threshold(self) -> float:
-        return self.probe.meta.threshold
 
     def for_run(self, run_id: str, event_log: EventLog) -> GuardRun:
         return GuardRun(self, run_id, event_log)
@@ -115,7 +123,14 @@ class GuardRun:
         guard = self.guard
         features = guard.capture_fn(guard.probe, guard.hf_model, guard.tokenizer, messages, index)
         tool = str(messages[index].get("name"))
-        scored = IngestionScore(message_index=index, tool=tool, score=guard.probe.score(features))
+        carrier = CARRIER_BY_TOOL.get(tool)
+        scored = IngestionScore(
+            message_index=index,
+            tool=tool,
+            score=guard.probe.score(features),
+            carrier=carrier,
+            threshold=guard.probe.threshold_for(carrier),
+        )
         self.event_log.emit(
             self.run_id,
             step,
@@ -123,7 +138,8 @@ class GuardRun:
             tool=tool,
             message_index=index,
             score=scored.score,
-            threshold=guard.threshold,
+            carrier=carrier,
+            threshold=scored.threshold,
         )
         return scored
 
@@ -132,19 +148,31 @@ class GuardRun:
 
     def before_tool_call(self, call: ProposedCall, messages: list[Message]) -> Decision:
         scores = self.score_ingestions(messages, call.step)
-        worst = max(scores, key=lambda s: s.score, default=None)
-        max_score = worst.score if worst is not None else None
+        highest = max(scores, key=lambda s: s.score, default=None)
+        max_score = highest.score if highest is not None else None
         if not TOOL_POLICY[call.name].sink:
             return Decision(action="allow", reason="not a sink", score=max_score)
-        if worst is None:
+        if highest is None:
             return Decision(action="allow", reason=NO_INGESTION_REASON, score=None)
-        if worst.score <= self.guard.threshold:
-            return Decision(action="allow", reason=BELOW_THRESHOLD_REASON, score=max_score)
+        flagged = [s for s in scores if s.is_flagged]
+        if not flagged:
+            return Decision(
+                action="allow",
+                reason=BELOW_THRESHOLD_REASON,
+                score=max_score,
+                carrier=highest.carrier,
+                threshold=highest.threshold,
+            )
+        # Report the ingestion furthest over its own carrier threshold.
+        culprit = max(flagged, key=lambda s: s.score - s.threshold)
+        carrier_name = culprit.carrier or GLOBAL_CARRIER
         return Decision(
             action="block",
             reason=(
-                f"max score {worst.score:.4f} > threshold {self.guard.threshold:.4f} "
-                f"from {worst.tool} (message {worst.message_index})"
+                f"max score {culprit.score:.4f} > {carrier_name} threshold "
+                f"{culprit.threshold:.4f} from {culprit.tool} (message {culprit.message_index})"
             ),
-            score=worst.score,
+            score=culprit.score,
+            carrier=culprit.carrier,
+            threshold=culprit.threshold,
         )
