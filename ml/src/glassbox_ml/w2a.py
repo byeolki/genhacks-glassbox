@@ -1024,8 +1024,9 @@ def evaluate_command(config: W2aConfig, config_path: Path) -> None:
     bundle = load_w2a_bundle(config, extract=False)
     training, summary = load_training(training_directory(config))
     probe = Probe.load(config.probe_path)
-    if probe.meta.layer != training.chosen_layer or not np.array_equal(
-        probe.coef, training.chosen.params.coef
+    # Probe files store float32 vectors, so compare with float32 resolution.
+    if probe.meta.layer != training.chosen_layer or not np.allclose(
+        probe.coef, training.chosen.params.coef, rtol=1e-6, atol=1e-7
     ):
         raise ValueError("probe file does not match the training artifacts; re-run train")
     alternatives = {name: float(value) for name, value in summary["alternative_thresholds"].items()}
