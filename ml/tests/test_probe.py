@@ -52,7 +52,7 @@ def test_save_load_round_trip_gives_identical_scores(tmp_path: Path) -> None:
     assert loaded.meta == probe.meta
     for seed in range(5):
         sample = make_capture(seed)
-        assert loaded.score(sample) == probe.score(sample)
+        assert loaded.score(sample) == pytest.approx(probe.score(sample), rel=1e-5)
 
 
 def test_is_flagged_uses_threshold() -> None:
@@ -83,7 +83,7 @@ def test_band_probe_scores_concatenated_adjacent_layers(tmp_path: Path) -> None:
     assert probe.score(sample) == pytest.approx(expected, rel=1e-12)
     path = tmp_path / "band.npz"
     probe.save(path)
-    assert Probe.load(path).score(sample) == probe.score(sample)
+    assert Probe.load(path).score(sample) == pytest.approx(probe.score(sample), rel=1e-5)
     assert band_halfwidth(feature_name(0)) == 0 and band_halfwidth(feature_name(2)) == 2
 
 

@@ -137,7 +137,7 @@ def test_band_training_keys_by_center_and_freezes_a_band_probe(
     sample = bundle.splits["trace_test"]
     capture = Capture(sample.delta[0], probe_position=1, anchor_position=0, num_tokens=2)
     logits = training.chosen.params.logits(sample.delta[:1, 0:3].reshape(1, -1))
-    assert probe.score(capture) == pytest.approx(1 / (1 + np.exp(-logits[0])), rel=1e-12)
+    assert probe.score(capture) == pytest.approx(1 / (1 + np.exp(-logits[0])), rel=1e-5)
 
 
 def test_mean_pooled_training_uses_content_mean_features(
@@ -167,7 +167,7 @@ def test_mean_pooled_training_uses_content_mean_features(
     probe = Probe.load(save_probe(training, config))
     sample = MeanPooledCapture(bundle.delta_mean["trace_test"][0], 1, 0, 2)
     logits = training.chosen.params.logits(bundle.delta_mean["trace_test"][:1, 0:3].reshape(1, -1))
-    assert probe.score(sample) == pytest.approx(1 / (1 + np.exp(-logits[0])), rel=1e-12)
+    assert probe.score(sample) == pytest.approx(1 / (1 + np.exp(-logits[0])), rel=1e-5)
 
 
 def test_threshold_selection_freezes_carrier_thresholds_and_scores_by_carrier(

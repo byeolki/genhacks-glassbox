@@ -148,12 +148,13 @@ class Probe:
         return self.score(capture) > self.threshold_for(carrier)
 
     def save(self, path: str | Path) -> None:
+        # float32 keeps a 3-layer 4B band (3 x 2560 per vector) under the 100 KB probe-file limit.
         np.savez(
             path,
-            coef=self.coef,
+            coef=self.coef.astype(np.float32),
             intercept=np.array(self.intercept),
-            mean=self.mean,
-            scale=self.scale,
+            mean=self.mean.astype(np.float32),
+            scale=self.scale.astype(np.float32),
             meta=np.array(self.meta.to_json()),
             **(
                 {THRESHOLDS_KEY: np.array(json.dumps(self.thresholds, sort_keys=True))}

@@ -180,3 +180,15 @@ def w2a_config_factory() -> Callable[[str], W2aConfig]:
 @pytest.fixture(scope="session")
 def w2a_bundle_factory() -> Callable[..., W2aBundle]:
     return make_bundle
+
+
+@pytest.fixture(scope="session")
+def w2a_dataset_files(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
+    """Small synthetic and LLMail JSONL files built from fixtures (no data/interim needed)."""
+    from glassbox_ml.data.schema import write_jsonl
+
+    directory = tmp_path_factory.mktemp("w2a-data")
+    files = {"synthetic": directory / "synth.jsonl", "external": directory / "llmail.jsonl"}
+    write_jsonl(synthetic_records(), files["synthetic"])
+    write_jsonl(external_records(), files["external"])
+    return {name: str(path) for name, path in files.items()}

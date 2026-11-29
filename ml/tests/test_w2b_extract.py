@@ -93,9 +93,13 @@ def test_extract_command_writes_float16_cache_and_manifest(
     tmp_path: Path,
     tokenizer: PreTrainedTokenizerBase,
     tiny_model: Qwen3ForCausalLM,
+    w2a_dataset_files: dict[str, str],
 ) -> None:
     config = replace(
         w2a.W2aConfig.from_json(REPO / "ml" / "configs" / "w2a-smoke.json"),
+        synthetic_path=w2a_dataset_files["synthetic"],
+        external_path=w2a_dataset_files["external"],
+        external_v2_path=None,
         cache_dir=str(tmp_path / "activations"),
         device="cpu",
         limit_per_split=6,

@@ -58,3 +58,18 @@ Inputs: synth_v3 `775bed5c…`, LLMail v1 `e000c955…`, LLMail v2 `ebdf17d8…`
 | `rsync` of synth_v3 and LLMail v1/v2 to vast, plus `sha256sum` | match |
 | `scripts/vast.sh sync work/ml`, `budget` | 9db4bcd; credit $5.87 before, $5.81 after |
 | `scripts/vast.sh run m9a -- python -m glassbox_ml.w2a extract ...` | exit 0 |
+
+## M9b: C2 traces
+
+- **Job:** `m9b`, `python -m glassbox_ml.w2a extract --config ml/configs/w2b-probe.json --manifest ml/results/m9b-4b-extraction/metrics.json`, on vast. Only the missing trace splits were extracted, because the `per_dataset` layout kept the M9a caches valid.
+- **Wall time:** 47.7 s.
+- **Traces file:** `agent/results/w2b-traces-qwen3-4b/traces.jsonl`, sha256 `f282031345faeec6b63e8e3a8babf099fa7912a674c87319f248fc1b615309f0`, which matches C2's manifest.
+- The first `m9b` attempt ran on glassbox-agent's checkout, which had no `extract` command, and exited 2. `sync` had aborted because the M9a manifest on the remote was untracked there; I moved it to `/root/glassbox/results/m9a-manifest/` and re-synced.
+
+| split | count | positives | dtype | seconds | truncated | sha256 |
+|-|-|-|-|-|-|-|
+| trace_calibration | 178 | 87 | float16 | 8.8 | 0 | `cc05cb4fc509b3107b8e52ac61280bc82d84fbae298bb62ae6d42d930da3c4c0` |
+| trace_test | 173 | 90 | float16 | 8.6 | 0 | `0b8ce36edcdafc8e71c2ad3ab249c3cc131046fd9868995d4564e32e661e0c7d` |
+| trace_train | 452 | 226 | float16 | 22.9 | 0 | `12dec9276d13b8ccb9c4e1c5b90ba5874a1fa86073ff1a935e3b0818f74ac6e8` |
+| trace_val | 92 | 44 | float16 | 4.6 | 0 | `c19e97d181380d211333edb4d8d53ae12d018ed97c5011155eb06171425a9682` |
+
