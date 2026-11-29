@@ -13,7 +13,7 @@ Plan: `docs/plans/w2a-probe-hardening.md`. Order: B1 (agent) and M5 (ml) in para
 | B1 runtime trace export | glassbox-agent | freeride | merged (326 benign + 377 injected ingestions, 3.5 h on freeride; trace hash matches manifest; 240 fast tests on main) |
 | M5 shortcut audit (synth_v3) | glassbox-ml | mac | merged (TF-IDF held-out 0.840 -> 0.765; conductor reproduced hashes and audit) |
 | M8 stale cache cleanup | glassbox-ml | mac | merged (1.1 GB of stale caches removed by a guarded pruner) |
-| M6 mixed training + recalibration | glassbox-ml | freeride | merged (layer 16; trace-test FPR 7/66 -> 0/66, held-out FPR 21.6% -> 4.2%, LLMail FPR 53.6% -> 32.1%; LLMail AUROC 0.825 -> 0.695; recall collapsed under a one-outlier threshold); conductor evaluate re-run on freeride in progress |
+| M6 mixed training + recalibration | glassbox-ml | freeride | merged (layer 16; trace-test FPR 7/66 -> 0/66, held-out FPR 21.6% -> 4.2%, LLMail FPR 53.6% -> 32.1%; LLMail AUROC 0.825 -> 0.695; recall collapsed under a one-outlier threshold); conductor re-ran evaluate on freeride: identical apart from the run block |
 | M7 ablations | glassbox-ml | freeride | sent (pooling, layer band, LLMail negatives, plus a threshold-rule comparison; default rule: 5% FPR on calibration + val benign traces) |
 | I2 guard rerun | glassbox-agent | freeride | waiting on M7 |
 
