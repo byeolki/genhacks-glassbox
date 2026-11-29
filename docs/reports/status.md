@@ -6,7 +6,7 @@ Updated: 2026-11-29 (conductor)
 
 Plan: `docs/plans/w2b-qwen3-4b.md`. Owner approved the Qwen3-4B download (2026-11-29). Order: C0 (MPS) -> C1 -> C2 (agent, MPS) -> M9 extraction (ml, MPS) -> M10 (ml, freeride) -> I3 (agent, MPS).
 
-**MPS slot** (only the holder may load Qwen3-4B; one 4B process at a time; watchdog 16 GB RSS; stop if swap > 8 GB): **free (C0 stopped on the swap rule)**.
+**MPS slot** (only the holder may load Qwen3-4B; one 4B process at a time; watchdog 16 GB RSS; stop if swap > 8 GB): **glassbox-ml (one C0 retry; swap was 6.6 GB at 16:50 KST)**.
 
 | Task | Worker | Host | State |
 |-|-|-|-|
@@ -19,7 +19,7 @@ Polling rule (Aside, w2b): whoever starts a multi-hour job keeps polling it in r
 | M10 4B probe + threshold | glassbox-ml | freeride | waiting on M9 |
 | I3 4B guard | glassbox-agent | mac MPS | waiting on M10 |
 
-- **Blocker (owner decision, plan open question):** Mac swap over 8 GB. Options: (a) owner frees memory (stop the livescope job, close the Simulator) or reboots, then retry with the direct-to-MPS loader; (b) change the stop rule to swap *growth* during the job (for example abort if swap rises by more than 3 GB or memory pressure turns critical) instead of the absolute 8 GB line. Conductor recommends (a) now, and (b) as the rule for long 4B jobs.
+- **Blocker (owner decision, plan open question), pending:** Mac swap over 8 GB on the first C0 load. Swap later fell to 6.6 GB, so the conductor allowed one retry with the direct-to-MPS loader and the same 8 GB watchdog; if it trips again, C0 stays stopped until the owner decides. Options: (a) owner frees memory (stop the livescope job, close the Simulator) or reboots, then retry with the direct-to-MPS loader; (b) change the stop rule to swap *growth* during the job (for example abort if swap rises by more than 3 GB or memory pressure turns critical) instead of the absolute 8 GB line. Conductor recommends (a) now, and (b) as the rule for long 4B jobs.
 
 ## Week 2a (done; summary `docs/reports/w2a-summary.md`): probe hardening on Qwen3-0.6B, long jobs on freeride
 
