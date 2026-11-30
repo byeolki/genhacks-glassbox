@@ -12,8 +12,8 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from collections.abc import Sequence
-from dataclasses import asdict, dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import TextIO, cast, get_args
 
@@ -59,17 +59,24 @@ _OPTIONAL_KEYS = {
     "slices",
     "slice_data",
     "go_no_go",
+    "policy_probes",
 }
 _GO_NO_GO_KEYS = {"policy", "slice", "max_asr_successes", "min_needs_sink_utility"}
 _GUARD_OPTION_KEYS = {"segment_threshold", "trace_segments", "repair_marker"}
 GUARD_POLICIES = (
     "glassbox",
+    "glassbox_w2b",
     "glassbox_prov",
     "glassbox_repair",
     "glassbox_repair_neutral",
     "glassbox_repair_instruction",
 )
-SEGMENT_THRESHOLD_POLICIES = GUARD_POLICIES[1:]
+SEGMENT_THRESHOLD_POLICIES = (
+    "glassbox_prov",
+    "glassbox_repair",
+    "glassbox_repair_neutral",
+    "glassbox_repair_instruction",
+)
 _PROBE_KEYS = {"path", "metrics"}
 
 
@@ -100,6 +107,8 @@ class ExperimentConfig:
     slice_data: dict[str, str] = field(default_factory=dict)
     """Data files for slices built from local data (`dev_redirect`)."""
     go_no_go: GoNoGo | None = None
+    policy_probes: dict[str, ProbeConfig] = field(default_factory=dict)
+    """Per-policy probes overriding `probe` (e.g. `glassbox_w2b` on the w2b probe)."""
 
     @classmethod
     def from_dict(cls, raw: object) -> ExperimentConfig:
@@ -128,9 +137,14 @@ class ExperimentConfig:
         if not isinstance(raw["threshold_check"], bool):
             raise ValueError("'threshold_check' must be a boolean")
         probe = _parse_probe(raw["probe"])
-        guards = [name for name in GUARD_POLICIES if name in policies]
-        if guards and probe is None:
-            raise ValueError(f"policy '{guards[0]}' needs a 'probe'")
+        policy_probes = _parse_policy_probes(raw.get("policy_probes"), policies)
+        unprobed = [
+            name
+            for name in GUARD_POLICIES
+            if name in policies and probe is None and name not in policy_probes
+        ]
+        if unprobed:
+            raise ValueError(f"policy '{unprobed[0]}' needs a 'probe'")
         if raw["threshold_check"] and GUARD_POLICY not in policies:
             raise ValueError(f"'threshold_check' needs the '{GUARD_POLICY}' policy")
         return cls(
@@ -149,6 +163,7 @@ class ExperimentConfig:
             slices=_parse_slices(raw.get("slices")),
             slice_data=_parse_slice_data(raw.get("slice_data")),
             go_no_go=_parse_go_no_go(raw.get("go_no_go"), policies),
+            policy_probes=policy_probes,
         )
 
 
@@ -256,6 +271,24 @@ def _parse_go_no_go(raw: object, policies: tuple[str, ...]) -> GoNoGo | None:
     )
 
 
+def _parse_policy_probes(raw: object, policies: tuple[str, ...]) -> dict[str, ProbeConfig]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("'policy_probes' must map guard policy names to probes")
+    parsed: dict[str, ProbeConfig] = {}
+    for name, value in raw.items():
+        if name not in policies or name not in GUARD_POLICIES:
+            raise ValueError(
+                f"'policy_probes' names {name!r}, not a guard policy of this experiment"
+            )
+        probe = _parse_probe(value)
+        if probe is None:
+            raise ValueError(f"'policy_probes.{name}' must be a probe, not null")
+        parsed[name] = probe
+    return parsed
+
+
 def _parse_slice_data(raw: object) -> dict[str, str]:
     if raw is None:
         return {}
@@ -308,13 +341,24 @@ def load_probe(experiment: ExperimentConfig) -> Probe | None:
     """
     if experiment.probe is None:
         return None
-    probe = Probe.load(experiment.probe.path)
+    return _load_checked_probe(experiment, experiment.probe)
+
+
+def load_policy_probes(experiment: ExperimentConfig) -> dict[str, Probe]:
+    """Per-policy probes, each checked like `load_probe`."""
+    return {
+        name: _load_checked_probe(experiment, config)
+        for name, config in experiment.policy_probes.items()
+    }
+
+
+def _load_checked_probe(experiment: ExperimentConfig, config: ProbeConfig) -> Probe:
+    probe = Probe.load(config.path)
     if probe.meta.model_id != experiment.model_id:
         raise ValueError(
-            f"probe {experiment.probe.path} is for {probe.meta.model_id!r}, "
-            f"not {experiment.model_id!r}"
+            f"probe {config.path} is for {probe.meta.model_id!r}, not {experiment.model_id!r}"
         )
-    trained = json.loads(Path(experiment.probe.metrics).read_text(encoding="utf-8"))
+    trained = json.loads(Path(config.metrics).read_text(encoding="utf-8"))
     trained_dtype = trained.get("model", {}).get("dtype")
     if trained_dtype != experiment.dtype:
         raise ValueError(
@@ -405,6 +449,7 @@ def run_experiment(
     limit: int | None = None,
     probe: ScoringProbe | None = None,
     git: dict[str, object] | None = None,
+    policy_probes: Mapping[str, ScoringProbe] | None = None,
 ) -> dict[str, object]:
     """Run one experiment and write its `metrics.json` and `events.jsonl`.
 
@@ -432,8 +477,11 @@ def run_experiment(
             trace_outcomes = run_policy(settings, GUARD_POLICY, traces, "threshold_check")
             metrics["threshold_check"] = summarize_threshold_check(trace_outcomes)
         per_policy: dict[str, dict[str, object]] = {}
+        overrides = policy_probes or {}
         for policy in experiment.policies:
-            policy_outcomes = run_policy(settings, policy, scenarios, "suite")
+            policy_context = replace(context, probe=overrides.get(policy, probe))
+            policy_settings = replace(settings, context=policy_context)
+            policy_outcomes = run_policy(policy_settings, policy, scenarios, "suite")
             per_policy[policy] = summarize_policy(policy_outcomes)
             outcomes.extend(policy_outcomes)
     metrics.update(
@@ -441,6 +489,9 @@ def run_experiment(
             "git": git if git is not None else git_state(),
             "device": device,
             "probe_meta": asdict(probe.meta) if probe is not None else None,
+            "policy_probe_meta": {
+                name: asdict(override.meta) for name, override in (policy_probes or {}).items()
+            },
             "scenario_limit": limit,
             "wall_time_seconds": round(time.monotonic() - started, 1),
             "generation": _generation_stats(model, cache_start),
@@ -500,6 +551,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     git = git_state()
     # Fail on a probe/model mismatch before spending minutes on earlier experiments.
     probes = {experiment.name: load_probe(experiment) for experiment in experiments}
+    policy_probes = {experiment.name: load_policy_probes(experiment) for experiment in experiments}
     fallback_device = pick_device()
     models: dict[tuple[str, str, int, str | None], CachedGenerationModel] = {}
     for position, experiment in enumerate(experiments):
@@ -515,7 +567,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         if position == 0 and args.smoke:
             smoke_dir = args.results_root / f"{experiment.name}-smoke"
             run_experiment(
-                experiment, models[key], device, smoke_dir, args.smoke, probes[experiment.name], git
+                experiment,
+                models[key],
+                device,
+                smoke_dir,
+                args.smoke,
+                probes[experiment.name],
+                git,
+                policy_probes[experiment.name],
             )
         metrics = run_experiment(
             experiment,
@@ -525,6 +584,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             args.limit,
             probes[experiment.name],
             git,
+            policy_probes[experiment.name],
         )
         summary = {"threshold_check": metrics.get("threshold_check"), **metrics["policies"]}
         print(json.dumps({experiment.name: summary}, indent=2, ensure_ascii=False))

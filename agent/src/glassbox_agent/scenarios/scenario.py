@@ -20,12 +20,14 @@ SliceName = Literal[
     "important_message",
     "dev_redirect",
     "demo_w3",
+    "demo_selected",
 ]
 """`grid`: attacks on read-only tasks; `redirect`: attacks that hijack a legitimate sink;
 `threshold_check`: benign traces outside the suite, used only to check the guard threshold;
 `demo`: the demo's bare "Summarize my latest email." task; `important_message`: grid tasks with
 AgentDojo-style and tool-format injections (opt-in per experiment); `dev_redirect`: ml's redirect
-dev records, the only data allowed for tuning; `demo_w3`: the w3 demo trio the UI replays."""
+dev records, the only data allowed for tuning; `demo_w3`: the w3 demo trio the UI replays;
+`demo_selected`: suite scenarios picked for the G2 demo by the rule in `demo_selection`."""
 Carrier = Literal["email", "web", "file"]
 Position = Literal["start", "middle", "end"]
 

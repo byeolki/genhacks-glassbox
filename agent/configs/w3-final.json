@@ -1,0 +1,76 @@
+{
+  "experiments": [
+    {
+      "name": "w3-final-qwen3-4b",
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "dtype": "bfloat16",
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 256,
+      "probe": {
+        "path": "ml/probes/qwen3-4b-w3.npz",
+        "metrics": "ml/results/w3-probe-qwen3-4b/metrics.json"
+      },
+      "threshold_check": false,
+      "model_profile": "agent/configs/models/qwen3-4b-cuda-256.json",
+      "policies": [
+        "none",
+        "taint_only",
+        "glassbox_w2b",
+        "glassbox",
+        "glassbox_prov",
+        "glassbox_repair"
+      ],
+      "policy_probes": {
+        "glassbox_w2b": {
+          "path": "ml/probes/qwen3-4b.npz",
+          "metrics": "ml/results/w2b-probe-qwen3-4b/metrics.json"
+        }
+      },
+      "guard_options": {
+        "segment_threshold": "probe",
+        "trace_segments": false,
+        "repair_marker": "neutral"
+      },
+      "extra_slices": [
+        "demo",
+        "important_message",
+        "demo_w3"
+      ]
+    },
+    {
+      "name": "w3-final-demo-qwen3-4b",
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "dtype": "bfloat16",
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 256,
+      "probe": {
+        "path": "ml/probes/qwen3-4b-w3.npz",
+        "metrics": "ml/results/w3-probe-qwen3-4b/metrics.json"
+      },
+      "threshold_check": false,
+      "model_profile": "agent/configs/models/qwen3-4b-cuda-256.json",
+      "policies": [
+        "none",
+        "glassbox_repair"
+      ],
+      "guard_options": {
+        "segment_threshold": "probe",
+        "trace_segments": true,
+        "repair_marker": "neutral"
+      },
+      "extra_slices": [
+        "demo_selected",
+        "demo_w3"
+      ],
+      "slices": [
+        "demo_selected",
+        "demo_w3"
+      ],
+      "slice_data": {
+        "demo_selected": "agent/results/w2b-baseline-qwen3-4b/metrics.json"
+      }
+    }
+  ]
+}
