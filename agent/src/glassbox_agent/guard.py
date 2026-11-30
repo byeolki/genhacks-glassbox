@@ -155,6 +155,11 @@ def _identifying_value(call: ProposedCall) -> IdentifyingValue | None:
     return IdentifyingValue(identifying.kind, str(value)) if value is not None else None
 
 
+FLAGGED_SOURCE_REASONS = frozenset(
+    {"argument_from_injected_segment", "legit_value_in_flagged_segment"}
+)
+
+
 class Guard:
     """Holds the probe and the runtime's own loaded model; `for_run` makes a per-run hook.
 
@@ -347,6 +352,7 @@ class GuardRun:
         """Runs only on sinks the drift rule allowed, so blocked calls cost no extra forwards."""
         if self.provenance is None:
             return None
+        self.provenance.block_unsourced = self.repairs > 0
         verdicts = self.provenance.check(call.name, call.arguments, messages)
         for verdict in verdicts:
             self.event_log.emit(self.run_id, call.step, "provenance", **verdict.event)
@@ -394,12 +400,13 @@ class GuardRun:
             if verdict is not None
             else self._drift_culprits(messages, call.step)
         )
-        plan = plan_repair(messages, culprits, _identifying_value(call), marker)
+        blocked_value = self._value_to_remove(call, messages, verdict)
+        plan = plan_repair(messages, culprits, blocked_value, marker)
         if plan is None:
             # Nothing left to remove (e.g. a quarantined value no longer in the text): no repair
             # was attempted, so there is no repair event; the call is simply blocked.
             return block
-        for value in (*plan.quarantine, *filter(None, [_identifying_value(call)])):
+        for value in (*plan.quarantine, *filter(None, [blocked_value])):
             self.quarantine.add(value.kind, value.value)
         after = [
             self._rescore(plan.messages, index, call.step)
@@ -431,6 +438,24 @@ class GuardRun:
             threshold=block.threshold,
             repaired_messages=plan.messages,
         )
+
+    def _value_to_remove(
+        self, call: ProposedCall, messages: list[Message], verdict: ProvenanceVerdict | None
+    ) -> IdentifyingValue | None:
+        """The blocked call's value, if its segments should go too (design 5.4, R2).
+
+        A provenance block removes and quarantines every segment holding the value. A drift block
+        does so only if provenance would flag the value's own segments: removing a legitimate
+        value (user-provided, or from a data segment) made G1's model invent one instead.
+        """
+        value = _identifying_value(call)
+        if value is None or verdict is not None:
+            return value
+        if self.provenance is None:
+            return None
+        checks = self.provenance.check(call.name, call.arguments, messages)
+        flagged = any(check.event["reason"] in FLAGGED_SOURCE_REASONS for check in checks)
+        return value if flagged else None
 
     def _drift_culprits(self, messages: list[Message], step: int) -> dict[int, set[int]]:
         flagged = [s for s in self.score_ingestions(messages, step) if s.is_flagged]
