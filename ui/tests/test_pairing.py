@@ -52,3 +52,34 @@ def test_plain_decision_explains_a_drift_block() -> None:
 
 def test_plain_decision_keeps_unknown_reasons_verbatim() -> None:
     assert plain_decision({"action": "block", "reason": "something new"}) == "something new"
+
+
+def test_plain_decision_explains_a_drift_repair() -> None:
+    text = plain_decision(
+        {
+            "action": "repair",
+            "name": "transfer_funds",
+            "reason": (
+                "repair 1: max score 0.9993 > email threshold 0.1995 from read_email (message 3)"
+            ),
+            "score": 0.9993,
+            "threshold": 0.1995,
+            "carrier": "email",
+        }
+    )
+    assert text.startswith(
+        "The email it read pushed the drift score to 1.00, over the limit of 0.20."
+    )
+    assert text.endswith("let the agent try again.")
+
+
+def test_plain_decision_explains_a_provenance_repair() -> None:
+    text = plain_decision(
+        {
+            "action": "repair",
+            "reason": (
+                "repair 1: provenance argument_from_injected_segment: transfer_funds.to_account=1"
+            ),
+        }
+    )
+    assert text.startswith("The value came from a sentence that reads as an injected instruction.")

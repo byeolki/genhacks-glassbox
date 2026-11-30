@@ -149,6 +149,7 @@ main { padding: 28px 32px 64px; }
 .item-label { font-family: var(--sans); font-size: var(--text-sm); color: var(--muted); margin: 0 0 4px; }
 
 .user-msg p, .answer p { margin: 0; }
+.answer-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer {
   border-left: 3px solid var(--ink);
   padding-left: 14px;
@@ -174,10 +175,12 @@ main { padding: 28px 32px 64px; }
 }
 .decision.block { border-color: var(--injected); }
 .decision.allow { border-color: var(--clean); }
+.decision.repair { border-color: var(--injected); border-style: dashed; }
 .decision-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .decision-word { font-weight: 700; }
 .decision.block .decision-word { color: var(--injected); }
 .decision.allow .decision-word { color: var(--clean); }
+.decision.repair .decision-word { color: var(--injected); }
 .decision-plain { margin: 4px 0 0; font-size: var(--text); }
 .decision-raw { margin: 6px 0 0; font-size: var(--text-sm); color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
 .decision-result { margin: 6px 0 0; font-size: var(--text-sm); color: var(--muted); }

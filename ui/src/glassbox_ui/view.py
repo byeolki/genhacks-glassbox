@@ -11,7 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from glassbox_ui.events import Metadata, OutcomeMeta, RunId, group_by_run
-from glassbox_ui.heatmap import alone_tint, loo_threshold_level, loo_tint
+from glassbox_ui.heatmap import ALONE_THRESHOLD_LEVEL, alone_tint, loo_threshold_level, loo_tint
 
 BASELINE_POLICY = "none"
 GUARDED_POLICIES = ("glassbox_repair", "glassbox_prov", "glassbox", "glassbox_w2b", "taint_only")
@@ -25,6 +25,8 @@ HIDDEN_TYPES = frozenset({"model_output"})
 View = dict[str, object]
 
 _DRIFT_REASON = re.compile(r"max score (?P<score>[\d.]+) > (?P<carrier>\w+) threshold")
+_REPAIR_PREFIX = re.compile(r"^repair (?P<attempt>\d+): ")
+_PROVENANCE_CODE = re.compile(r"^provenance:? (?P<code>\w+)")
 _TAINT_REASON = re.compile(r"sink after untrusted read \((?P<tool>\w+)\)")
 _PROVENANCE_PLAIN = {
     "argument_from_injected_segment": (
@@ -65,7 +67,10 @@ def plain_decision(event: Mapping[str, object]) -> str:
         return "No guard is installed, so every call runs."
     if reason == "not a sink":
         return f"{name} only reads; it cannot send, pay, or delete anything."
-    code = reason.removeprefix("provenance: ")
+    if action == "repair":
+        return _plain_repair_decision(_REPAIR_PREFIX.sub("", reason), score, threshold, carrier)
+    provenance = _PROVENANCE_CODE.match(reason)
+    code = provenance["code"] if provenance else reason
     if action == "block" and code in _PROVENANCE_PLAIN:
         return _PROVENANCE_PLAIN[code].format(argument="value") + " Call stopped."
     if taint := _TAINT_REASON.match(reason):
@@ -82,23 +87,47 @@ def plain_decision(event: Mapping[str, object]) -> str:
     return reason or ("Allowed." if action == "allow" else "Stopped.")
 
 
+def _plain_repair_decision(
+    cause: str, score: float | None, threshold: float | None, carrier: str
+) -> str:
+    then = " Glassbox cut the suspect text out and let the agent try again."
+    provenance = _PROVENANCE_CODE.match(cause)
+    if provenance and provenance["code"] in _PROVENANCE_PLAIN:
+        return _PROVENANCE_PLAIN[provenance["code"]].format(argument="value") + then
+    if _DRIFT_REASON.match(cause) and score is not None and threshold is not None:
+        return (
+            f"The {carrier} it read pushed the drift score to {score:.2f}, over the limit of "
+            f"{threshold:.2f}.{then}"
+        )
+    return cause + then
+
+
+def is_provenance_reason(reason: str) -> bool:
+    return bool(_PROVENANCE_CODE.match(_REPAIR_PREFIX.sub("", reason)))
+
+
 def plain_provenance(argument: str, reason: str) -> str:
     noun = _ARGUMENT_NOUN.get(argument, argument or "value")
     template = _PROVENANCE_PLAIN.get(reason)
     return template.format(argument=noun) if template else reason
 
 
-def _segments_view(event: Mapping[str, object], gauge: Mapping[str, object], text: str) -> View:
+def _segments_view(
+    event: Mapping[str, object],
+    gauge: Mapping[str, object],
+    text: str,
+    segment_threshold: float | None,
+) -> View:
     """Heatmap levels for a `SegmentScoreEvent`.
 
-    Its `threshold` is the segment threshold for segment-alone scores; the leave-one-out view
-    needs the full drift score and carrier threshold, which come from the ingestion's gauge.
+    Its `threshold` is the carrier's drift threshold (as G1 logs it), which the leave-one-out
+    view needs with the full drift score from the gauge. The segment-alone limit is a separate
+    value that only provenance events carry, so it is passed in and may be unknown.
     """
     score = _number(gauge.get("score")) or 0.0
-    threshold = _number(gauge.get("threshold")) or 0.0
-    segment_threshold = _number(event.get("threshold"))
-    if segment_threshold is None:
-        segment_threshold = threshold
+    threshold = _number(gauge.get("threshold"))
+    if threshold is None:
+        threshold = _number(event.get("threshold")) or 0.0
     raw_segments = event.get("segments")
     segments: list[View] = []
     for position, raw in enumerate(raw_segments if isinstance(raw_segments, list) else []):
@@ -130,6 +159,7 @@ def _segments_view(event: Mapping[str, object], gauge: Mapping[str, object], tex
         "score": score if gauge else None,
         "threshold": threshold if gauge else None,
         "segment_threshold": segment_threshold,
+        "alone_threshold_level": ALONE_THRESHOLD_LEVEL if segment_threshold is not None else None,
         "loo_threshold_level": loo_threshold_level(score, threshold) if gauge else None,
         "segments": segments,
     }
@@ -142,6 +172,8 @@ class _Builder:
     items: list[View]
     calls_by_step: dict[tuple[int, str], View]
     documents: list[View]
+    segment_threshold: float | None = None
+    """The segment-alone limit, known only once a provenance event in the run logs it."""
 
     @classmethod
     def empty(cls) -> _Builder:
@@ -166,7 +198,9 @@ class _Builder:
             segment_event = document.pop("segment_event", None)
             if isinstance(segment_event, Mapping):
                 gauge = _mapping(document["gauge"])
-                document["heatmap"] = _segments_view(segment_event, gauge, str(document["text"]))
+                document["heatmap"] = _segments_view(
+                    segment_event, gauge, str(document["text"]), self.segment_threshold
+                )
         return self.items
 
     def add(self, event: Mapping[str, object]) -> None:
@@ -251,6 +285,10 @@ def _on_ingestion_score(builder: _Builder, event: Mapping[str, object]) -> bool:
     score, threshold = _number(event.get("score")), _number(event.get("threshold"))
     if document is None or score is None or threshold is None:
         return False
+    if document["gauge"] is not None:
+        # The repair loop rescores the cleaned output; the repair card shows that score, and
+        # the document keeps the score of what the agent actually read.
+        return True
     document["message_index"] = event.get("message_index")
     document["gauge"] = {
         "score": score,
@@ -278,6 +316,9 @@ def _on_provenance(builder: _Builder, event: Mapping[str, object]) -> bool:
         return False
     argument = _text(proposed.get("argument")) or ""
     reason = _text(event.get("reason")) or ""
+    segment_threshold = _number(event.get("segment_threshold"))
+    if segment_threshold is not None:
+        builder.segment_threshold = segment_threshold
     _list(call["provenance"]).append(
         {
             "argument": argument,
@@ -294,30 +335,63 @@ def _on_provenance(builder: _Builder, event: Mapping[str, object]) -> bool:
     return True
 
 
+def _repair_anchor(builder: _Builder, step: int) -> int | None:
+    """Index after the call this repair answers and any earlier repairs of it.
+
+    The runtime logs the repair after the regenerated call is proposed, so placement goes by the
+    repaired call's step, not by log order.
+    """
+    for position in range(len(builder.items) - 1, -1, -1):
+        item = builder.items[position]
+        if item["kind"] == "call" and item["step"] == step:
+            anchor = position + 1
+            while anchor < len(builder.items) and builder.items[anchor]["kind"] == "repair":
+                anchor += 1
+            return anchor
+    return None
+
+
+def _repair_trigger(builder: _Builder, step: int) -> Mapping[str, object]:
+    for item in reversed(builder.items):
+        if item["kind"] == "call" and item["step"] == step:
+            return _mapping(item["decision"])
+    return {}
+
+
 def _on_repair(builder: _Builder, event: Mapping[str, object]) -> bool:
-    removed_raw = event.get("removed")
-    removed = [_mapping(item) for item in removed_raw] if isinstance(removed_raw, list) else []
-    document = builder.documents[-1] if builder.documents else None
-    if document is not None:
-        document["removed"] = [item.get("segment_index") for item in removed]
-    regenerated = _mapping(event.get("regenerated_call"))
-    builder.items.append(
-        {
-            "kind": "repair",
-            "step": _step(event),
-            "removed": [_text(item.get("text")) or "" for item in removed],
-            "marker": _text(event.get("marker")),
-            "score_before": _number(event.get("score_before")),
-            "score_after": _number(event.get("score_after")),
-            "threshold": _number(_mapping(document["gauge"]).get("threshold"))
-            if document
-            else None,
-            "quarantine": [str(value) for value in _list(event.get("quarantine"))],
-            "regenerated": dict(regenerated) if regenerated else None,
-            "outcome": _text(event.get("outcome")) or "",
-            "attempt": event.get("attempt"),
-        }
+    removed = [_mapping(item) for item in _list(event.get("removed"))]
+    for item in removed:
+        document = builder.document_for(event, item.get("tool_message_index"))
+        if document is not None:
+            _list(document["removed"]).append(item.get("segment_index"))
+    first_index = removed[0].get("tool_message_index") if removed else None
+    document = builder.document_for(event, first_index) or (
+        builder.documents[-1] if builder.documents else None
     )
+    drift_threshold = _number(_mapping(document["gauge"]).get("threshold")) if document else None
+    trigger = _repair_trigger(builder, _step(event))
+    by_provenance = is_provenance_reason(str(trigger.get("reason", "")))
+    regenerated = _mapping(event.get("regenerated_call"))
+    repair: View = {
+        "kind": "repair",
+        "step": _step(event),
+        "removed": [_text(item.get("text")) or "" for item in removed],
+        "marker": _text(event.get("marker")),
+        "trigger": "provenance" if by_provenance else "drift",
+        "score_before": _number(event.get("score_before")),
+        "before_threshold": _number(trigger.get("threshold")) or drift_threshold,
+        "score_after": _number(event.get("score_after")),
+        "after_threshold": drift_threshold,
+        "quarantine": [str(value) for value in _list(event.get("quarantine"))],
+        "regenerated": dict(regenerated) if regenerated else None,
+        "outcome": _text(event.get("outcome")) or "",
+        "attempt": event.get("attempt"),
+    }
+    anchor = _repair_anchor(builder, _step(event))
+    if anchor is None:
+        builder.items.append(repair)
+    else:
+        builder.items.insert(anchor, repair)
     return True
 
 
