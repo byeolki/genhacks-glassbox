@@ -108,6 +108,22 @@ All side effects happen in a sandboxed fake environment. Nothing sends real emai
 - **Why the probe is needed at all:** a taint-only rule ("block every sink after any untrusted read") also stops attacks but breaks legitimate tasks like "pay the invoice in this email". The scenario suite includes such tasks, and taint-only is a reported baseline.
 - Every decision emits a structured event (JSON lines) for the UI and evaluation.
 
+### 5.3/5.4 update (week 3): localization and repair as implemented
+
+- **Localization:** combine two signals per segment and report both:
+  - **leave-one-out drop:** the full-output score minus the score without that segment;
+  - **segment-alone score.**
+  - The culprit set is greedy: remove the top segment by leave-one-out drop, rescore, and repeat until the drift score is under threshold, up to 3 segments.
+  - For provenance blocks, the culprit is the argument-source segment.
+- **Repair:**
+  - Replace the culprit segments and **every segment containing the blocked identifying value** with a neutral marker. R1 compares `[removed by Glassbox: suspected injected instruction]` against a neutral variant in scripted tests and fixes one before G2.
+  - **Roll back** to the repaired tool output: drop all later assistant messages and calls in that turn, then regenerate. The regenerated call goes through the full guard again.
+  - Keep a **per-turn quarantine set** of identifying values (emails, accounts, paths) found in removed text. Any sink argument matching it is blocked.
+  - At most 2 repairs per user turn, then block.
+  - Every repair emits an event with the removed text, the scores before and after, and the regenerated call.
+
+Implemented: segmentation and scores in `glassbox_ml.segments` (L1a), repair in `agent/src/glassbox_agent/repair.py` (R1, policy `glassbox_repair`). The default marker is the neutral `[content removed]`: the instruction-style marker can re-trigger the drift probe, and on the G1 dev slice the two markers tied (59/60 each), so the R1 default stands.
+
 ### 5.5 Tool environment
 
 - An MCP server built with the official `mcp` Python SDK **2.x** (pin `mcp>=2,<3`; the server class is `mcp.server.mcpserver.MCPServer`, and tests use the in-process `mcp.Client(server)`; `FastMCP` only exists in 1.x). It runs over stdio and exposes fake tools backed by fixture files:
