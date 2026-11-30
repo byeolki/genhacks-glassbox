@@ -2,7 +2,7 @@
 
 ## Status
 
-Done. Committed on `work/agent`. Not pushed or merged. No GPU or 4B run. One command runs all of G2: the full suite under six policies, plus the traced demo re-recording.
+Done. Committed on `work/agent`. Not pushed or merged. No GPU or 4B run. One command runs all of G2: the full suite under six policies, plus the traced demo re-recording, with R2's repair rules.
 
 ## Config: `agent/configs/w3-final.json`
 
@@ -91,6 +91,10 @@ No data files are needed on the instance: every slice is built in code, and the 
 | `uv run ruff format --check .` | clean |
 | `uv run pytest -m "not slow"` | 500 passed, 11 deselected |
 
-## Open questions
+## R2 (runs in G2)
 
-1. **Repair paying invented accounts** (see `g1-agent.md`): after a repair, `glassbox_repair` can pay an account the model invented. Should unsourced identifying values be blocked after a repair in the same turn? That would be a design change before G2. G2 runs the current rule unless you decide otherwise.
+G2 runs `glassbox_repair` **with R2** (see `docs/reports/r1-repair.md`, "R2 changes"):
+- after a repair in a turn, unsourced identifying values are blocked (`argument_unsourced`, `after_repair: true`);
+- a drift-triggered repair removes the blocked value's segments only if provenance flags them.
+
+This responds to G1's finding that repair could end in a payment to an invented account. `glassbox_prov` is untouched, so the G1 gate stands.
