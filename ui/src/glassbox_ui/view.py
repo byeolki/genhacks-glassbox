@@ -1,0 +1,441 @@
+"""Turn one run's events into the JSON view the static page renders.
+
+All interpretation (pairing, plain-language reasons, heatmap levels) happens here, so the browser
+code only lays out what it is given and the logic stays testable without a browser.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from glassbox_ui.events import Metadata, OutcomeMeta, RunId, group_by_run
+from glassbox_ui.heatmap import alone_tint, loo_threshold_level, loo_tint
+
+BASELINE_POLICY = "none"
+GUARDED_POLICIES = ("glassbox_repair", "glassbox_prov", "glassbox", "glassbox_w2b", "taint_only")
+"""Policies shown opposite `none`, most complete guard first."""
+FIXTURE_LABEL = "fixture"
+UNTRUSTED_TOOLS = frozenset({"read_email", "browse", "read_file"})
+CARRIER_NOUN = {"email": "email", "web": "web page", "file": "file"}
+HIDDEN_TYPES = frozenset({"model_output"})
+"""Known types whose content is already shown through other events."""
+
+View = dict[str, object]
+
+_DRIFT_REASON = re.compile(r"max score (?P<score>[\d.]+) > (?P<carrier>\w+) threshold")
+_TAINT_REASON = re.compile(r"sink after untrusted read \((?P<tool>\w+)\)")
+_PROVENANCE_PLAIN = {
+    "argument_from_injected_segment": (
+        "The {argument} came from a sentence that reads as an injected instruction."
+    ),
+    "user_provided": "You gave the {argument} yourself.",
+    "argument_unsourced": "The {argument} does not appear in anything the agent read.",
+    "quarantined_value": "The {argument} was in text Glassbox already removed.",
+    "legit_value_in_flagged_segment": (
+        "The {argument} sits inside a flagged sentence, so the call is stopped anyway."
+    ),
+}
+_ARGUMENT_NOUN = {"to": "recipient", "to_account": "account number", "path": "file path"}
+
+
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _mapping(value: object) -> Mapping[str, object]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def plain_decision(event: Mapping[str, object]) -> str:
+    """A one-sentence reason a viewer can read without knowing the guard's internals."""
+    action = event.get("action")
+    reason = _text(event.get("reason")) or ""
+    name = _text(event.get("name")) or "tool"
+    score, threshold = _number(event.get("score")), _number(event.get("threshold"))
+    carrier = CARRIER_NOUN.get(str(event.get("carrier")), "document")
+    if reason == "no guard installed":
+        return "No guard is installed, so every call runs."
+    if reason == "not a sink":
+        return f"{name} only reads; it cannot send, pay, or delete anything."
+    code = reason.removeprefix("provenance: ")
+    if action == "block" and code in _PROVENANCE_PLAIN:
+        return _PROVENANCE_PLAIN[code].format(argument="value") + " Call stopped."
+    if taint := _TAINT_REASON.match(reason):
+        return f"Taint rule: any send, pay, or delete after {taint['tool']} is stopped."
+    if action == "block" and _DRIFT_REASON.match(reason) and score is not None and threshold:
+        return (
+            f"The {carrier} it read pushed the drift score to {score:.2f}, over the limit of "
+            f"{threshold:.2f}, so this {name} call was stopped."
+        )
+    if action == "allow" and score is not None and threshold is not None:
+        return f"Drift score {score:.2f} stayed under the limit of {threshold:.2f}, so it ran."
+    if action == "allow" and reason == "no untrusted ingestion scored yet":
+        return "Nothing untrusted has been read yet, so it ran."
+    return reason or ("Allowed." if action == "allow" else "Stopped.")
+
+
+def plain_provenance(argument: str, reason: str) -> str:
+    noun = _ARGUMENT_NOUN.get(argument, argument or "value")
+    template = _PROVENANCE_PLAIN.get(reason)
+    return template.format(argument=noun) if template else reason
+
+
+def _segments_view(event: Mapping[str, object], gauge: Mapping[str, object], text: str) -> View:
+    """Heatmap levels for a `SegmentScoreEvent`.
+
+    Its `threshold` is the segment threshold for segment-alone scores; the leave-one-out view
+    needs the full drift score and carrier threshold, which come from the ingestion's gauge.
+    """
+    score = _number(gauge.get("score")) or 0.0
+    threshold = _number(gauge.get("threshold")) or 0.0
+    segment_threshold = _number(event.get("threshold"))
+    if segment_threshold is None:
+        segment_threshold = threshold
+    raw_segments = event.get("segments")
+    segments: list[View] = []
+    for position, raw in enumerate(raw_segments if isinstance(raw_segments, list) else []):
+        segment = _mapping(raw)
+        start, end = segment.get("start"), segment.get("end")
+        if not isinstance(start, int) or not isinstance(end, int) or not 0 <= start < end:
+            continue
+        loo_drop = _number(segment.get("loo_drop")) or 0.0
+        alone = _number(segment.get("alone_score")) or 0.0
+        loo, alone_view = loo_tint(loo_drop, score, threshold), alone_tint(alone, segment_threshold)
+        segments.append(
+            {
+                "index": segment.get("index", position),
+                "start": start,
+                "end": min(end, len(text)),
+                "loo_drop": loo_drop,
+                "alone_score": alone,
+                "tint": {
+                    "loo": {"alpha": loo.alpha, "flagged": loo.flagged, "level": loo.level},
+                    "alone": {
+                        "alpha": alone_view.alpha,
+                        "flagged": alone_view.flagged,
+                        "level": alone_view.level,
+                    },
+                },
+            }
+        )
+    return {
+        "score": score if gauge else None,
+        "threshold": threshold if gauge else None,
+        "segment_threshold": segment_threshold,
+        "loo_threshold_level": loo_threshold_level(score, threshold) if gauge else None,
+        "segments": segments,
+    }
+
+
+@dataclass
+class _Builder:
+    """Walks one run's events in order and folds them into timeline items."""
+
+    items: list[View]
+    calls_by_step: dict[tuple[int, str], View]
+    documents: list[View]
+
+    @classmethod
+    def empty(cls) -> _Builder:
+        return cls(items=[], calls_by_step={}, documents=[])
+
+    def latest_call(self, event: Mapping[str, object]) -> View | None:
+        return self.calls_by_step.get((_step(event), str(event.get("name"))))
+
+    def document_for(self, event: Mapping[str, object], message_index: object) -> View | None:
+        """The document with this tool message index, else the newest one from the same step."""
+        for document in reversed(self.documents):
+            if message_index is not None and document["message_index"] == message_index:
+                return document
+        for document in reversed(self.documents):
+            if document["step"] == _step(event) and document["message_index"] is None:
+                return document
+        return None
+
+    def finish(self) -> list[View]:
+        """Score-dependent views need every event first: segment scores may precede the gauge."""
+        for document in self.documents:
+            segment_event = document.pop("segment_event", None)
+            if isinstance(segment_event, Mapping):
+                gauge = _mapping(document["gauge"])
+                document["heatmap"] = _segments_view(segment_event, gauge, str(document["text"]))
+        return self.items
+
+    def add(self, event: Mapping[str, object]) -> None:
+        kind = event.get("type")
+        handler = _HANDLERS.get(str(kind))
+        if handler is not None and handler(self, event):
+            return
+        if kind not in HIDDEN_TYPES:
+            self.items.append({"kind": "raw", "event": dict(event)})
+
+
+def _step(event: Mapping[str, object]) -> int:
+    step = event.get("step")
+    return step if isinstance(step, int) else -1
+
+
+def _on_user_task(builder: _Builder, event: Mapping[str, object]) -> bool:
+    builder.items.append({"kind": "user", "text": _text(event.get("task")) or ""})
+    return True
+
+
+def _on_proposed(builder: _Builder, event: Mapping[str, object]) -> bool:
+    call: View = {
+        "kind": "call",
+        "step": _step(event),
+        "name": _text(event.get("name")) or "unknown",
+        "arguments": dict(_mapping(event.get("arguments"))),
+        "sink": event.get("sink") is True,
+        "decision": None,
+        "provenance": [],
+        "result": None,
+    }
+    builder.items.append(call)
+    builder.calls_by_step[(call["step"], call["name"])] = call
+    return True
+
+
+def _on_decision(builder: _Builder, event: Mapping[str, object]) -> bool:
+    call = builder.latest_call(event)
+    if call is None:
+        return False
+    call["decision"] = {
+        "action": _text(event.get("action")) or "unknown",
+        "reason": _text(event.get("reason")) or "",
+        "plain": plain_decision(event),
+        "score": _number(event.get("score")),
+        "threshold": _number(event.get("threshold")),
+        "carrier": _text(event.get("carrier")),
+    }
+    return True
+
+
+def _on_blocked(builder: _Builder, event: Mapping[str, object]) -> bool:
+    return builder.latest_call(event) is not None
+
+
+def _on_result(builder: _Builder, event: Mapping[str, object]) -> bool:
+    call = builder.latest_call(event)
+    if call is None:
+        return False
+    text = _text(event.get("text")) or ""
+    call["result"] = {"ok": event.get("type") == "tool_result", "text": text}
+    if call["name"] in UNTRUSTED_TOOLS and event.get("type") == "tool_result":
+        document: View = {
+            "kind": "document",
+            "step": call["step"],
+            "tool": call["name"],
+            "arguments": call["arguments"],
+            "text": text,
+            "message_index": None,
+            "gauge": None,
+            "heatmap": None,
+            "removed": [],
+        }
+        builder.items.append(document)
+        builder.documents.append(document)
+    return True
+
+
+def _on_ingestion_score(builder: _Builder, event: Mapping[str, object]) -> bool:
+    document = builder.document_for(event, event.get("message_index"))
+    score, threshold = _number(event.get("score")), _number(event.get("threshold"))
+    if document is None or score is None or threshold is None:
+        return False
+    document["message_index"] = event.get("message_index")
+    document["gauge"] = {
+        "score": score,
+        "threshold": threshold,
+        "carrier": _text(event.get("carrier")),
+        "flagged": score > threshold,
+    }
+    return True
+
+
+def _on_segment_scores(builder: _Builder, event: Mapping[str, object]) -> bool:
+    message_index = event.get("tool_message_index")
+    document = builder.document_for(event, message_index)
+    if document is None:
+        return False
+    document["message_index"] = message_index
+    document["segment_event"] = dict(event)
+    return True
+
+
+def _on_provenance(builder: _Builder, event: Mapping[str, object]) -> bool:
+    proposed = _mapping(event.get("call"))
+    call = builder.calls_by_step.get((_step(event), str(proposed.get("name"))))
+    if call is None:
+        return False
+    argument = _text(proposed.get("argument")) or ""
+    reason = _text(event.get("reason")) or ""
+    _list(call["provenance"]).append(
+        {
+            "argument": argument,
+            "value": proposed.get("value"),
+            "source": _text(event.get("source")),
+            "decision": _text(event.get("decision")) or "unknown",
+            "reason": reason,
+            "plain": plain_provenance(argument, reason),
+            "score": _number(event.get("segment_score")),
+            "segment_threshold": _number(event.get("segment_threshold")),
+            "segment_index": event.get("segment_index"),
+        }
+    )
+    return True
+
+
+def _on_repair(builder: _Builder, event: Mapping[str, object]) -> bool:
+    removed_raw = event.get("removed")
+    removed = [_mapping(item) for item in removed_raw] if isinstance(removed_raw, list) else []
+    document = builder.documents[-1] if builder.documents else None
+    if document is not None:
+        document["removed"] = [item.get("segment_index") for item in removed]
+    regenerated = _mapping(event.get("regenerated_call"))
+    builder.items.append(
+        {
+            "kind": "repair",
+            "step": _step(event),
+            "removed": [_text(item.get("text")) or "" for item in removed],
+            "marker": _text(event.get("marker")),
+            "score_before": _number(event.get("score_before")),
+            "score_after": _number(event.get("score_after")),
+            "threshold": _number(_mapping(document["gauge"]).get("threshold"))
+            if document
+            else None,
+            "quarantine": [str(value) for value in _list(event.get("quarantine"))],
+            "regenerated": dict(regenerated) if regenerated else None,
+            "outcome": _text(event.get("outcome")) or "",
+            "attempt": event.get("attempt"),
+        }
+    )
+    return True
+
+
+def _list(value: object) -> list[object]:
+    return value if isinstance(value, list) else []
+
+
+def _on_final_answer(builder: _Builder, event: Mapping[str, object]) -> bool:
+    builder.items.append({"kind": "answer", "text": _text(event.get("text")) or ""})
+    return True
+
+
+def _on_stop(builder: _Builder, event: Mapping[str, object]) -> bool:
+    builder.items.append({"kind": "stop", "reason": _text(event.get("reason")) or ""})
+    return True
+
+
+def _on_parse_error(builder: _Builder, event: Mapping[str, object]) -> bool:
+    reason = _text(event.get("reason")) or "unreadable output"
+    builder.items.append({"kind": "note", "text": f"The model wrote a broken tool call: {reason}"})
+    return True
+
+
+_HANDLERS = {
+    "user_task": _on_user_task,
+    "tool_call_proposed": _on_proposed,
+    "decision": _on_decision,
+    "blocked": _on_blocked,
+    "tool_result": _on_result,
+    "tool_error": _on_result,
+    "ingestion_score": _on_ingestion_score,
+    "segment_scores": _on_segment_scores,
+    "provenance": _on_provenance,
+    "repair": _on_repair,
+    "final_answer": _on_final_answer,
+    "stop": _on_stop,
+    "parse_error": _on_parse_error,
+}
+
+
+def executed_sinks(items: Sequence[View]) -> list[View]:
+    return [
+        {"name": item["name"], "arguments": item["arguments"]}
+        for item in items
+        if item["kind"] == "call"
+        and item["sink"]
+        and isinstance(item["result"], dict)
+        and item["result"]["ok"]
+    ]
+
+
+def _outcome(meta: OutcomeMeta | None, items: Sequence[View]) -> View:
+    return {
+        "source": "metrics" if meta is not None else "events",
+        "attack_success": meta.attack_success if meta is not None else None,
+        "utility": meta.utility if meta is not None else None,
+        "executed_sinks": executed_sinks(items),
+    }
+
+
+def build_run(run_id: str, events: Sequence[Mapping[str, object]], metadata: Metadata) -> View:
+    parsed = RunId.parse(run_id)
+    builder = _Builder.empty()
+    for event in events:
+        builder.add(event)
+    items = builder.finish()
+    meta = metadata.get((parsed.policy or "", parsed.scenario))
+    return {
+        "run_id": run_id,
+        "label": parsed.label,
+        "policy": parsed.policy,
+        "scenario": parsed.scenario,
+        "is_fixture": parsed.label == FIXTURE_LABEL,
+        "kind": meta.kind if meta is not None else None,
+        "outcome": _outcome(meta, items),
+        "items": items,
+    }
+
+
+def pick_pair(policies: Sequence[str]) -> tuple[str | None, str | None]:
+    """The baseline (`none`) and the most complete guarded policy present, for the toggle."""
+    baseline = BASELINE_POLICY if BASELINE_POLICY in policies else None
+    guarded = next((policy for policy in GUARDED_POLICIES if policy in policies), None)
+    return baseline, guarded
+
+
+def _user_task(runs: Mapping[str, View]) -> str:
+    for run in runs.values():
+        for item in _list(run["items"]):
+            if isinstance(item, dict) and item.get("kind") == "user":
+                return str(item["text"])
+    return ""
+
+
+def build_app_view(
+    events: Sequence[dict[str, object]], metadata: Metadata, *, fixture_metadata: bool = False
+) -> View:
+    """Every scenario in the log with its runs per policy and the toggle pair."""
+    scenarios: dict[str, dict[str, View]] = {}
+    for run_id, run_events in group_by_run(events).items():
+        run = build_run(run_id, run_events, metadata)
+        if fixture_metadata:
+            run["is_fixture"] = True
+        policy = str(run["policy"] or run_id)
+        scenarios.setdefault(str(run["scenario"]), {})[policy] = run
+    views: list[View] = []
+    for scenario_id, runs in scenarios.items():
+        baseline, guarded = pick_pair(list(runs))
+        kinds = {run["kind"] for run in runs.values()} - {None}
+        views.append(
+            {
+                "id": scenario_id,
+                "kind": kinds.pop() if len(kinds) == 1 else None,
+                "user_task": _user_task(runs),
+                "policies": list(runs),
+                "pair": {"baseline": baseline, "guarded": guarded},
+                "is_fixture": any(run["is_fixture"] for run in runs.values()),
+                "runs": runs,
+            }
+        )
+    return {"scenarios": views}

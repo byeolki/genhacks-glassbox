@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glassbox replay</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <span class="wordmark">Glassbox</span>
+      <span class="fixture-tag" id="fixture-tag" hidden>Fixture data</span>
+    </div>
+    <nav class="scenarios" id="scenarios" aria-label="Scenario"></nav>
+    <div class="controls">
+      <div class="segmented" role="group" aria-label="Runs to show" id="view-toggle">
+        <button type="button" data-view="baseline">Without Glassbox</button>
+        <button type="button" data-view="guarded">With Glassbox</button>
+        <button type="button" data-view="both">Side by side</button>
+      </div>
+      <div class="segmented" role="group" aria-label="Heatmap signal" id="mode-toggle">
+        <button type="button" data-mode="loo" title="How much the drift score falls when the sentence is removed">Leave-one-out</button>
+        <button type="button" data-mode="alone" title="The probe's score for the sentence on its own">Sentence alone</button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <p class="empty" id="status">Loading the event log…</p>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
