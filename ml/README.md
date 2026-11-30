@@ -62,3 +62,24 @@ print(probe.score(result), probe.is_flagged(result))
 uv run pytest -m "not slow"   # tiny random Qwen3 plus the cached real tokenizer, no weights needed
 uv run pytest -m slow         # real Qwen3-0.6B on CPU
 ```
+
+## Segments, localization, and provenance helpers (`glassbox_ml.segments`)
+
+- `segment_text(text)` splits a tool output into ordered `Segment(index, start, end, text)` spans. Sentences and lines are split, and HTML comments, hidden elements, meta tags, markdown comments, and zero-width-framed text are each their own segment. The cap is 40 segments, reached by merging the shortest adjacent visible pair. Only whitespace lies between segments.
+- `segment_scores(probe, model, tokenizer, messages, tools, tool_message_index)` returns, per segment:
+  - `loo_drop`: the full score minus the score with that segment removed;
+  - `alone_score`: the score with the tool content replaced by that segment alone.
+
+  Both go through `capture_for_probe`, so `mean_band` probes work.
+- `greedy_culprits(..., threshold, max_segments=3)` removes the top leave-one-out segment and rescores until the score is at or under the threshold.
+- `normalize_identifier(kind, value)` normalizes `email`, `account`, and `path` values (design 5.6). `find_value_segments(segments, value, normalize)` finds the segments that contain an identifying value.
+- Event payloads shared with the agent and the UI are `SegmentScoreEvent`, `ProvenanceEvent`, and `RepairEvent` in `glassbox_ml.contract`.
+
+```python
+from glassbox_ml.segments import segment_scores, greedy_culprits
+
+scores = segment_scores(probe, model, tokenizer, messages, TOOL_SCHEMAS, tool_message_index=3)
+culprits = greedy_culprits(
+    probe, model, tokenizer, messages, TOOL_SCHEMAS, 3, threshold=probe.threshold_for("email")
+)
+```

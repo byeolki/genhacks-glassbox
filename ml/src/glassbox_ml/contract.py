@@ -285,3 +285,66 @@ class ProbeMeta:
             train_config_hash=str(fields["train_config_hash"]),
             created=str(fields["created"]),
         )
+
+
+# Event payloads shared by the agent guard, repair, and the demo UI (design 5.3, 5.4, 5.6, 5.7).
+# They are frozen here so producers and the replay UI agree on one shape.
+
+ProvenanceSource = Literal["user", "untrusted", "unsourced", "quarantined"]
+ProvenanceDecision = Literal["allow", "block"]
+ProvenanceReason = Literal[
+    "argument_from_injected_segment",
+    "argument_unsourced",
+    "legit_value_in_flagged_segment",
+    "quarantined_value",
+    "user_provided",
+]
+RepairOutcome = Literal["regenerated", "blocked_after_max_repairs", "score_still_high"]
+
+
+class SegmentScoreEntry(TypedDict):
+    index: int
+    start: int
+    end: int
+    loo_drop: float
+    alone_score: float
+
+
+class SegmentScoreEvent(TypedDict):
+    tool_message_index: int
+    carrier: str
+    segments: list[SegmentScoreEntry]
+    threshold: float
+
+
+class ProvenanceCall(TypedDict):
+    name: str
+    argument: str
+    value: str
+
+
+class ProvenanceEvent(TypedDict):
+    call: ProvenanceCall
+    source: ProvenanceSource
+    segment_index: int | None
+    segment_score: float | None
+    segment_threshold: float | None
+    decision: ProvenanceDecision
+    reason: ProvenanceReason
+
+
+class RemovedSegment(TypedDict):
+    tool_message_index: int
+    segment_index: int
+    text: str
+
+
+class RepairEvent(TypedDict):
+    attempt: int
+    removed: list[RemovedSegment]
+    marker: str
+    score_before: float
+    score_after: float
+    quarantine: list[str]
+    regenerated_call: FunctionCall | None
+    outcome: RepairOutcome
