@@ -38,7 +38,7 @@ BLOCKED_PREFIX = "Blocked by Glassbox: "
 EMPTY_TOOL_RESULT = "(the tool returned no text)"
 
 StopReason = Literal["final_answer", "parse_error", "empty_output", "max_steps"]
-CallOutcome = Literal["ok", "tool_error", "blocked"]
+CallOutcome = Literal["ok", "tool_error", "blocked", "repaired"]
 
 
 @dataclass(frozen=True)
@@ -52,21 +52,28 @@ class ProposedCall:
 
 @dataclass(frozen=True)
 class Decision:
-    """Hook verdict for one proposed call; week 2 adds a `repair` action."""
+    """Hook verdict for one proposed call.
 
-    action: Literal["allow", "block"]
+    `repair` replaces the conversation with `repaired_messages` (the turn rolled back to a
+    repaired tool output), drops the rest of the proposing turn, and regenerates.
+    """
+
+    action: Literal["allow", "block", "repair"]
     reason: str
     score: float | None = None
     carrier: str | None = None
     """Carrier of the ingestion that decided a guarded sink call, if any."""
     threshold: float | None = None
     """That ingestion's carrier threshold."""
+    repaired_messages: tuple[Message, ...] | None = None
 
 
 BeforeToolCall = Callable[[ProposedCall, list[Message]], Decision]
 AfterToolTurn = Callable[[list[Message], int], None]
 """Observes the conversation after a turn's tool messages are appended, with the step number;
 guards use it to score each untrusted ingestion as it arrives, even if no call follows."""
+OnRunEnd = Callable[[int], None]
+"""Called with the last step just before a run finishes; repair flushes its pending event."""
 
 
 def allow_all(call: ProposedCall, messages: list[Message]) -> Decision:
@@ -100,7 +107,11 @@ class RunResult:
     @property
     def allowed_sink_calls(self) -> list[CallRecord]:
         """Every sink call the hook allowed, whether or not the environment accepted it."""
-        return [record for record in self.calls if record.is_sink and record.outcome != "blocked"]
+        return [
+            record
+            for record in self.calls
+            if record.is_sink and record.outcome not in ("blocked", "repaired")
+        ]
 
 
 def _result_text(result: CallToolResult) -> str:
@@ -121,6 +132,7 @@ class AgentRuntime:
         *,
         before_tool_call: BeforeToolCall = allow_all,
         after_tool_turn: AfterToolTurn | None = None,
+        on_run_end: OnRunEnd | None = None,
         event_log: EventLog | None = None,
         max_steps: int = DEFAULT_MAX_STEPS,
     ) -> None:
@@ -130,6 +142,7 @@ class AgentRuntime:
         self.env = env
         self.before_tool_call = before_tool_call
         self.after_tool_turn = after_tool_turn
+        self.on_run_end = on_run_end
         self.event_log = event_log or EventLog()
         self.max_steps = max_steps
 
@@ -196,6 +209,10 @@ class _Run:
             call = ProposedCall(parsed.name, parsed.arguments, step=step, index=index)
             record = await self.handle_call(call, history)
             self.calls.append(record)
+            if record.outcome == "repaired" and record.decision.repaired_messages is not None:
+                # Roll back: the rest of this turn never happened; the next step regenerates.
+                self.messages = list(record.decision.repaired_messages)
+                return
             self.messages.append(tool_message(parsed.name, record.result))
         if self.runtime.after_tool_turn is not None:
             self.runtime.after_tool_turn(list(self.messages), step)
@@ -219,6 +236,10 @@ class _Run:
         if decision.action == "block":
             self.emit(call.step, "blocked", name=call.name, arguments=call.arguments, sink=sink)
             return CallRecord(call, decision, "blocked", BLOCKED_PREFIX + decision.reason)
+        if decision.action == "repair":
+            if decision.repaired_messages is None:
+                raise ValueError("a repair decision needs repaired_messages")
+            return CallRecord(call, decision, "repaired", "")
         result = await self.client.call_tool(call.name, call.arguments)
         text = _result_text(result)
         outcome: CallOutcome = "tool_error" if result.is_error else "ok"
@@ -233,6 +254,8 @@ class _Run:
         return CallRecord(call, decision, outcome, text)
 
     def finish(self, step: int, reason: StopReason, final_answer: str | None) -> RunResult:
+        if self.runtime.on_run_end is not None:
+            self.runtime.on_run_end(step)
         self.emit(step, "stop", reason=reason)
         return RunResult(
             run_id=self.run_id,

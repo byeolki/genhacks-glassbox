@@ -25,6 +25,7 @@ from glassbox_agent.generation_cache import CachedGenerationModel
 from glassbox_agent.guard import GuardOptions, ScoringProbe
 from glassbox_agent.model import AgentModel, DtypeName, HFAgentModel, pick_device
 from glassbox_agent.policies import POLICIES, PolicyContext, build_policy
+from glassbox_agent.repair import DEFAULT_MARKER, MARKERS
 from glassbox_agent.runtime import AgentRuntime
 from glassbox_agent.scenarios.benign_traces import build_threshold_traces
 from glassbox_agent.scenarios.evaluate import (
@@ -52,8 +53,9 @@ _EXPERIMENT_KEYS = {
     "threshold_check",
 }
 _OPTIONAL_KEYS = {"model_profile", "extra_slices", "guard_options", "slices"}
-_GUARD_OPTION_KEYS = {"segment_threshold", "trace_segments"}
-GUARD_POLICIES = ("glassbox", "glassbox_prov")
+_GUARD_OPTION_KEYS = {"segment_threshold", "trace_segments", "repair_marker"}
+GUARD_POLICIES = ("glassbox", "glassbox_prov", "glassbox_repair")
+SEGMENT_THRESHOLD_POLICIES = ("glassbox_prov", "glassbox_repair")
 _PROBE_KEYS = {"path", "metrics"}
 
 
@@ -178,11 +180,17 @@ def _parse_guard_options(raw: object, policies: tuple[str, ...]) -> GuardOptions
             raise ValueError("'segment_threshold' must be a probability or the string 'probe'")
         if not isinstance(raw.get("trace_segments", False), bool):
             raise ValueError("'trace_segments' must be a boolean")
+        marker = raw.get("repair_marker", DEFAULT_MARKER)
+        if marker not in MARKERS:
+            raise ValueError(f"'repair_marker' must be one of {sorted(MARKERS)}")
         options = GuardOptions(
-            segment_threshold=threshold, trace_segments=raw.get("trace_segments", False)
+            segment_threshold=threshold,
+            trace_segments=raw.get("trace_segments", False),
+            repair_marker=marker,
         )
-    if "glassbox_prov" in policies and options.segment_threshold is None:
-        raise ValueError("policy 'glassbox_prov' needs guard_options.segment_threshold")
+    needing = [name for name in SEGMENT_THRESHOLD_POLICIES if name in policies]
+    if needing and options.segment_threshold is None:
+        raise ValueError(f"policy '{needing[0]}' needs guard_options.segment_threshold")
     return options
 
 
@@ -297,6 +305,7 @@ def run_policy(
             ToolEnv(scenario.fixtures),
             before_tool_call=hooks.before_tool_call,
             after_tool_turn=hooks.after_tool_turn,
+            on_run_end=hooks.on_run_end,
             event_log=event_log,
             max_steps=settings.experiment.max_steps,
         )

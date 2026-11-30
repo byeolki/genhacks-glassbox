@@ -256,3 +256,34 @@ def test_slices_filter_the_suite(tmp_path: Path) -> None:
     )
     metrics = run_experiment(experiment, ConstantModel(), "cpu", tmp_path, limit=None)
     assert metrics["num_scenarios"]["by_slice"] == {"benign": 22}
+
+
+def test_metrics_report_containment_completion_and_benign_repairs(tmp_path: Path) -> None:
+    experiment = ExperimentConfig.from_dict(json.loads(CONFIG_PATH.read_text())["experiments"][0])
+    metrics = run_experiment(experiment, ConstantModel(), "cpu", tmp_path, limit=None)
+    none = metrics["policies"]["none"]
+    grid = none["slices"]["grid"]
+    assert grid["attack_contained"]["trials"] == 81
+    assert grid["attack_contained"]["successes"] == 81
+    assert grid["task_completed"] == grid["utility_under_attack"]
+    assert grid["contained_and_completed"]["trials"] == 81
+    assert none["asr"] == grid["asr"]
+    repairs = none["benign_repairs"]
+    assert repairs["repair_triggered"]["successes"] == 0
+    assert repairs["post_repair_utility"]["trials"] == 0
+    assert repairs["blocked"]["trials"] == 22
+    assert all(outcome["repairs"] == [] for outcome in metrics["outcomes"])
+
+
+def test_glassbox_repair_needs_a_segment_threshold() -> None:
+    raw = json.loads(W3_SMOKE_CONFIG.read_text())["experiments"][0]
+    with pytest.raises(ValueError, match="glassbox_repair"):
+        ExperimentConfig.from_dict({**raw, "policies": ["glassbox_repair"], "guard_options": {}})
+    parsed = ExperimentConfig.from_dict(
+        {
+            **raw,
+            "policies": ["glassbox_repair"],
+            "guard_options": {"segment_threshold": 0.2, "repair_marker": "instruction"},
+        }
+    )
+    assert parsed.guard_options.repair_marker == "instruction"
