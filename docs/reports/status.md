@@ -1,12 +1,12 @@
 # Status
 
-Updated: 2026-11-30 (conductor)
+Updated: 2026-12-01 (conductor)
 
-## Week 3 (current): redirect defense, localization and repair, demo UI
+## Week 3 (done; summary `docs/reports/w3-summary.md`): redirect defense, localization and repair, demo UI
 
 Plan: `docs/plans/w3-provenance-repair-ui.md` (owner approved 2026-11-30). Order: L1a (ml) -> in parallel P1 (agent), L1b + M11 (ml), U1 (new worker glassbox-ui) -> R1 (after P1 + L1a) -> G1 (GPU session 1) -> G2 (GPU session 2, six-policy table) -> U2 (conductor). Qwen3-4B never on the Mac.
 
-**GPU:** rent per session with `scripts/vast.sh rent` only when jobs are ready; one instance at a time; destroy at the end of each session. Credit floor $0.50 (shared account). Credit at week 3 start: $5.07, no instance.
+**GPU:** rent per session with `scripts/vast.sh rent` only when jobs are ready; one instance at a time; destroy at the end of each session. Credit floor $0.50 (shared account). Credit at week 3 start: $5.07, no instance. **Week 3 GPU total $1.52** (G1 $0.87, G2 $0.65); credit now $3.52, no instance.
 
 | Rental | Start | End | Cost | Jobs |
 |-|-|-|-|-|
@@ -24,9 +24,9 @@ Plan: `docs/plans/w3-provenance-repair-ui.md` (owner approved 2026-11-30). Order
 | U1 demo UI | glassbox-ui (`3aa60443`, branch `agent/ui`, owns `ui/`) | mac | merged on fixtures (25 UI tests; headless screenshots at 1440x900 and 1920x1080 inspected, body text >= 16 px); `ui` added as a workspace member; switches to G1 demo events later. Worker idle |
 | R1 repair | glassbox-agent | mac | merged (repair with rollback, quarantine, max 2 repairs; neutral marker `[content removed]` default, to be confirmed on the dev slice in G1). Now: G1 agent configs (dev, gate, demo) |
 | G1 GPU session 1 | ml + agent (conductor ran the queue) | vast 63332486 | done. w3 probe layer 22, rule mixture_5pct; segment threshold FPR 1.5% on benign identifier segments (trace calibration subset 4/39), TPR 200/200 on injected segments. Dev: markers tie (59/60) -> neutral. **Gate: GO** (glassbox_prov redirect ASR 4/54, needs-sink 8/12; contained-and-completed only 2/54). Demo: pre-written cases did not show an attack under `none` and the benign demo lost utility under repair; G2 re-records with a disclosed selection rule |
-| G2 GPU session 2 (final table) | conductor ran it | vast 63345175 | done. Six-policy table in `agent/results/w3-final-qwen3-4b/metrics.json`; `glassbox_repair`: ASR grid 0/81, redirect 4/54, important 0/54; benign 19/24, needs-sink 8/13; redirect contained-and-completed 25/54 (`glassbox_prov` 2/54). taint_only: benign 11/24, needs-sink 0/13. Prompt Guard 2 row not run (no code yet; likely gated license). Report g2-final.md pending |
+| G2 GPU session 2 (final table) | conductor ran it | vast 63345175 | done. Six-policy table in `agent/results/w3-final-qwen3-4b/metrics.json`; `glassbox_repair`: ASR grid 0/81, redirect 4/54, important 0/54; benign 19/24, needs-sink 8/13; redirect contained-and-completed 25/54 (`glassbox_prov` 2/54). taint_only: benign 11/24, needs-sink 0/13. Prompt Guard 2 row not run (no code yet; likely gated license). Report `docs/reports/g2-final.md` merged |
 | R2 repair safety fix | glassbox-agent | mac | merged: after a repair, block unsourced identifying values for the rest of the turn; on drift-triggered repairs keep value segments unless provenance flagged them (G1 demo paid an invented account `123456789` twice) |
-| U2 demo script | conductor | - | waiting |
+| U2 demo script | conductor | - | done: `docs/demo/script.md` (waits for the owner's music and still review) |
 
 Polling rule stays: whoever starts a long job polls it until it ends.
 
