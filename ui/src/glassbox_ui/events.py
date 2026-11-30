@@ -69,6 +69,9 @@ class OutcomeMeta:
     user_task: str | None
     attack_success: bool | None
     utility: bool | None
+    family: str | None = None
+    carrier: str | None = None
+    needs_sink: bool | None = None
 
 
 Metadata = dict[tuple[str, str], OutcomeMeta]
@@ -106,6 +109,9 @@ def parse_metadata(raw: object) -> tuple[Metadata, bool]:
             user_task=_optional_str(outcome.get("user_task")),
             attack_success=_optional_bool(outcome.get("attack_success")),
             utility=_optional_bool(outcome.get("utility")),
+            family=_optional_str(outcome.get("family")),
+            carrier=_optional_str(outcome.get("carrier")),
+            needs_sink=_optional_bool(outcome.get("needs_sink")),
         )
     return metadata, raw.get("fixture") is True
 

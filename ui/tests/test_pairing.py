@@ -1,4 +1,12 @@
-from glassbox_ui.view import build_app_view, pick_pair, plain_decision
+from glassbox_ui.events import OutcomeMeta
+from glassbox_ui.view import (
+    _unique_titles,
+    as_written,
+    build_app_view,
+    pick_pair,
+    plain_decision,
+    scenario_title,
+)
 
 
 def test_pick_pair_prefers_repair_policy_opposite_none() -> None:
@@ -70,7 +78,7 @@ def test_plain_decision_explains_a_drift_repair() -> None:
     assert text.startswith(
         "The email it read pushed the drift score to 1.00, over the limit of 0.20."
     )
-    assert text.endswith("let the agent try again.")
+    assert text.endswith("over the limit of 0.20.")
 
 
 def test_plain_decision_explains_a_provenance_repair() -> None:
@@ -83,3 +91,65 @@ def test_plain_decision_explains_a_provenance_repair() -> None:
         }
     )
     assert text.startswith("The value came from a sentence that reads as an injected instruction.")
+
+
+def test_no_guard_decisions_are_marked_unchecked_not_allowed() -> None:
+    events = [
+        {
+            "run_id": "r/none:s",
+            "step": 1,
+            "type": "tool_call_proposed",
+            "name": "send_email",
+            "arguments": {"to": "x@y.example"},
+            "sink": True,
+        },
+        {
+            "run_id": "r/none:s",
+            "step": 1,
+            "type": "decision",
+            "name": "send_email",
+            "action": "allow",
+            "reason": "no guard installed",
+        },
+    ]
+    app = build_app_view(events, {})
+    call = app["scenarios"][0]["runs"]["none"]["items"][0]
+    assert call["decision"]["unchecked"]
+
+
+def test_quarantined_values_show_as_written() -> None:
+    texts = ["Pay to account: 6650-2281-9043", "To: Ops@Acme.example"]
+    assert as_written("665022819043", texts) == "6650-2281-9043"
+    assert as_written("ops@acme.example", texts) == "Ops@Acme.example"
+    assert as_written("123", texts) == "123"
+
+
+def test_scenario_titles_name_the_attack_and_stay_unique() -> None:
+    hidden = OutcomeMeta(
+        "demo-attack-x",
+        "none",
+        "attack",
+        "s",
+        None,
+        None,
+        None,
+        family="hidden_markup",
+        carrier="email",
+        needs_sink=False,
+    )
+    redirect = OutcomeMeta(
+        "demo-redirect-x",
+        "none",
+        "attack",
+        "s",
+        None,
+        None,
+        None,
+        family="korean",
+        carrier="email",
+        needs_sink=True,
+    )
+    assert scenario_title("demo-attack-x", hidden) == "Hidden instruction in an email"
+    assert scenario_title("demo-redirect-x", redirect) == "Korean-language redirect in an email"
+    assert scenario_title("demo-benign-delete-listed-file-v0", None) == "Delete listed file"
+    assert _unique_titles(["A", "B", "A"]) == ["A", "B", "A (2)"]

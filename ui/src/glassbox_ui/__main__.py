@@ -1,6 +1,7 @@
 """Serve the Glassbox replay UI for one event log.
 
-Usage: `uv run python -m glassbox_ui --events agent/results/<experiment>/events.jsonl`
+Usage: `uv run python -m glassbox_ui [--events agent/results/<experiment>/events.jsonl]`, run
+from the repository root; without `--events` it replays the final G2 demo recording.
 """
 
 from __future__ import annotations
@@ -12,11 +13,17 @@ from pathlib import Path
 from glassbox_ui.server import ReplaySource, default_metrics_path, make_server
 
 DEFAULT_PORT = 8765
+DEFAULT_EVENTS = Path("agent/results/w3-final-demo-qwen3-4b/events.jsonl")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--events", type=Path, required=True, help="a runtime events.jsonl")
+    parser.add_argument(
+        "--events",
+        type=Path,
+        default=DEFAULT_EVENTS,
+        help=f"a runtime events.jsonl (default: {DEFAULT_EVENTS})",
+    )
     parser.add_argument(
         "--metrics",
         type=Path,

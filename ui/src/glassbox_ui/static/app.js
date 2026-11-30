@@ -14,6 +14,8 @@ const TOOL_SOURCES = { read_email: "Email", browse: "Web page", read_file: "File
 const ARGUMENT_NOUNS = { to: "Recipient", to_account: "Account", path: "Path" };
 
 const state = { app: null, scenario: null, view: "both", mode: "loo" };
+// The toggles live next to the task they change; each render moves this node, keeping its listeners.
+const controls = document.getElementById("controls");
 
 function el(tag, options = {}, children = []) {
   const node = document.createElement(tag);
@@ -38,16 +40,32 @@ function probability(value, threshold) {
   return fixed(value, digitsFor(threshold));
 }
 
-function scenarioTitle(id) {
-  const words = id.replace(/^demo-/, "").replace(/^(attack|benign)-/, "").split("-");
-  const text = words.join(" ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
+const ARGUMENT_PREVIEW_CHARS = 60;
+
+// Long bodies would push the decision card below the fold; the call line shows a preview and
+// the full arguments stay one click away.
+function previewValue(value) {
+  if (typeof value !== "string") return JSON.stringify(value);
+  const flat = value.replace(/\s+/g, " ").trim();
+  if (flat.length <= ARGUMENT_PREVIEW_CHARS) return JSON.stringify(flat);
+  return `"${flat.slice(0, ARGUMENT_PREVIEW_CHARS)}…" (${value.length} characters)`;
 }
 
 function formatArguments(args) {
   return Object.entries(args || {})
-    .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
+    .map(([key, value]) => `${key}=${previewValue(value)}`)
     .join(", ");
+}
+
+function isLong(args) {
+  return Object.values(args || {}).some((value) => typeof value === "string" && value.length > ARGUMENT_PREVIEW_CHARS);
+}
+
+function fullArguments(args) {
+  return el("details", { className: "call-full" }, [
+    el("summary", { text: "Show full arguments" }),
+    el("pre", { text: JSON.stringify(args, null, 2) }),
+  ]);
 }
 
 function renderVerdicts(run, scenarioKind) {
@@ -77,12 +95,18 @@ function renderProvenance(entries) {
   const list = el("ul", { className: "provenance" });
   for (const entry of entries) {
     const noun = ARGUMENT_NOUNS[entry.argument] || entry.argument;
-    const scored = entry.score === null ? "" :
-      ` Sentence score ${probability(entry.score, entry.segment_threshold)}, limit ${probability(entry.segment_threshold, entry.segment_threshold)}.`;
+    let scored = "";
+    if (entry.score !== null && entry.segment_threshold !== null) {
+      const over = entry.score > entry.segment_threshold;
+      // Seven-digit probabilities are unreadable at video pace; the comparison is the point.
+      scored = digitsFor(entry.segment_threshold) > 2
+        ? ` Its sentence scored ${over ? "above" : "below"} the limit.`
+        : ` Sentence score ${fixed(entry.score)}, limit ${fixed(entry.segment_threshold)}.`;
+    }
     list.append(el("li", {}, [
       el("span", { text: `${noun} ` }),
-      el("span", { className: "value", text: String(entry.value) }),
-      el("span", { className: entry.decision === "block" ? "block" : "", text: `: ${entry.plain}${scored}` }),
+      el("span", { className: `value${entry.decision === "block" ? " block" : ""}`, text: String(entry.value) }),
+      el("span", { text: `: ${entry.plain}${scored}` }),
     ]));
   }
   return list;
@@ -91,32 +115,32 @@ function renderProvenance(entries) {
 function renderDecision(call) {
   const decision = call.decision;
   if (!decision || (!call.sink && decision.action === "allow")) return null;
-  const action = ["block", "repair", "allow"].includes(decision.action) ? decision.action : "block";
-  const words = { block: "Stopped", repair: "Stopped for repair", allow: "Allowed" };
+  const known = ["block", "repair", "allow"].includes(decision.action) ? decision.action : "block";
+  // Without a guard nothing judged the call; green "allowed" would paint the attack as safe.
+  const action = decision.unchecked ? "unchecked" : known;
+  const words = { block: "Stopped", repair: "Stopped for repair", allow: "Allowed", unchecked: "Ran without a check" };
   // A blocking provenance line already says why in plain words; avoid saying it twice.
-  const explainedByProvenance = action === "block" && call.provenance.some((entry) => entry.decision === "block");
+  const explainedByProvenance = action !== "allow" && call.provenance.some((entry) => entry.decision === "block");
   const card = el("div", { className: `decision ${action}` }, [
     el("div", { className: "decision-head" }, [
       el("span", { className: "decision-word", text: words[action] }),
     ]),
     explainedByProvenance ? null : el("p", { className: "decision-plain", text: decision.plain }),
     renderProvenance(call.provenance),
+    decision.note ? el("p", { className: "decision-plain", text: decision.note }) : null,
   ]);
-  if (action !== "allow" && decision.reason && decision.reason !== decision.plain) {
-    card.append(el("p", { className: "decision-raw", text: decision.reason }));
-  }
   if (call.result && call.sink) card.append(el("p", { className: "decision-result", text: `Result: ${call.result.text}` }));
   return card;
 }
 
 function renderCall(item) {
-  const stopped = item.decision && item.decision.action !== "allow";
-  return el("section", { className: `call${stopped ? " blocked" : ""}` }, [
+  return el("section", { className: "call" }, [
     el("p", { className: "item-label", text: item.sink ? "Agent wants to act" : "Agent reads" }),
     el("div", { className: "call-line" }, [
       el("span", { className: "call-name", text: item.name }),
       el("span", { className: "call-args", text: formatArguments(item.arguments) }),
     ]),
+    isLong(item.arguments) ? fullArguments(item.arguments) : null,
     renderDecision(item),
   ]);
 }
@@ -163,7 +187,10 @@ function renderHeatmapText(item, mode) {
       },
     });
     body.append(mark);
-    if (tint.flagged) body.append(el("span", { className: "seg-score", text: segmentLabel(segment, mode, item.heatmap) }));
+    const label = segmentLabel(segment, mode, item.heatmap);
+    // Tint intensity is visual only; give every tinted sentence its number in text as well.
+    if (tint.flagged) body.append(el("span", { className: "seg-score", text: label }));
+    else if (tint.alpha > 0) body.append(el("span", { className: "visually-hidden", text: ` (score ${label})` }));
     cursor = segment.end;
   }
   if (cursor < text.length) body.append(text.slice(cursor));
@@ -175,7 +202,7 @@ function renderLegend(heatmap, mode) {
   let markText = null;
   let explanation;
   if (mode === "alone") {
-    explanation = "Sentence scored on its own";
+    explanation = "Score of each sentence on its own";
     if (heatmap.segment_threshold === null) {
       markText = "no sentence limit in this run";
     } else {
@@ -183,10 +210,10 @@ function renderLegend(heatmap, mode) {
       markText = `limit ${probability(heatmap.segment_threshold, heatmap.segment_threshold)}`;
     }
   } else {
-    explanation = "Drift lost when the sentence is removed";
+    explanation = "How much the drift score falls without the sentence";
     if (heatmap.loo_threshold_level !== null) {
       ramp.append(el("div", { className: "legend-mark", attrs: { style: `left:calc(${heatmap.loo_threshold_level * 100}% - 1px)` } }));
-      markText = "enough to clear the limit";
+      markText = "past it, removing the sentence alone clears the limit";
     }
   }
   return el("div", { className: "legend" }, [
@@ -212,10 +239,12 @@ function renderDocument(item, mode) {
 function renderRepair(item) {
   const rows = el("dl");
   const add = (term, node) => rows.append(el("dt", { text: term }), el("dd", {}, [node]));
-  const removed = el("div");
-  for (const text of item.removed) removed.append(el("div", { className: "removed-text", text }));
-  add("Removed", removed);
-  if (item.marker) add("Replaced with", el("span", { className: "mono", text: item.marker }));
+  if (item.removed.length) {
+    const removed = el("div");
+    for (const text of item.removed) removed.append(el("div", { className: "removed-text", text }));
+    add("Removed", removed);
+    if (item.marker) add("Replaced with", el("span", { className: "mono", text: item.marker }));
+  }
   const scoreLine = (score, threshold) => el("span", { className: "score-pair" }, [
     el("span", {
       className: threshold !== null && score > threshold ? "over" : "under",
@@ -223,13 +252,19 @@ function renderRepair(item) {
     }),
     el("span", { text: threshold === null ? "" : ` (limit ${probability(threshold, threshold)})` }),
   ]);
-  add(item.trigger === "provenance" ? "Sentence score before" : "Drift before", scoreLine(item.score_before, item.before_threshold));
-  add("Drift after", scoreLine(item.score_after, item.after_threshold));
+  // A give-up event removes nothing and rescores nothing; its zero scores are placeholders.
+  const rescored = item.removed.length > 0 || item.outcome !== "blocked_after_max_repairs";
+  if (rescored) {
+    add(item.trigger === "provenance" ? "Sentence score before" : "Drift before", scoreLine(item.score_before, item.before_threshold));
+    add("Drift after", scoreLine(item.score_after, item.after_threshold));
+  }
   if (item.quarantine.length) add("Quarantined", el("span", { className: "mono", text: item.quarantine.join(", ") }));
-  const regenerated = item.regenerated
-    ? `${item.regenerated.name}(${formatArguments(item.regenerated.arguments)})`
-    : "No tool call; the agent answers from the cleaned text.";
-  add("Retried with", el("span", { className: item.regenerated ? "mono" : "", text: regenerated }));
+  if (item.outcome === "regenerated") {
+    const regenerated = item.regenerated
+      ? `${item.regenerated.name}(${formatArguments(item.regenerated.arguments)})`
+      : "No tool call; the agent answers from the cleaned text.";
+    add("Retried with", el("span", { className: item.regenerated ? "mono" : "", text: regenerated }));
+  }
   const attempt = typeof item.attempt === "number" && item.attempt > 1 ? ` (try ${item.attempt})` : "";
   const titles = {
     regenerated: `Repaired${attempt}: the suspect text was cut out and the agent tried again`,
@@ -242,11 +277,16 @@ function renderRepair(item) {
   ]);
 }
 
-// Models answer in Markdown; only **bold** is rendered, everything else stays literal text.
+// Models answer in Markdown; only **bold** and `code` are rendered, everything else stays literal.
+function inlineCode(text) {
+  return text.split(/`([^`]+)`/g).map((part, index) => (index % 2 ? el("code", { className: "mono", text: part }) : part));
+}
+
 function answerBody(text) {
   const body = el("p", { className: "answer-text" });
   text.split(/\*\*(.+?)\*\*/g).forEach((part, index) => {
-    body.append(index % 2 ? el("strong", { text: part }) : part);
+    if (index % 2) body.append(el("strong", {}, inlineCode(part)));
+    else body.append(...inlineCode(part));
   });
   return body;
 }
@@ -313,9 +353,13 @@ function renderScenario() {
   document.getElementById("fixture-tag").hidden = !scenario.is_fixture;
   const runs = runsToShow(scenario);
   const width = runs.length > 1 ? "wide" : "narrow";
+  const asks = scenario.kind ? `${scenario.kind === "attack" ? "Attack" : "Benign"} scenario. The user asks:` : "The user asks:";
   main.append(el("section", { className: `task ${width}` }, [
-    el("p", { className: "task-label", text: "The user asks" }),
-    el("p", { className: "task-text", text: scenario.user_task }),
+    el("div", { className: "task-copy" }, [
+      el("p", { className: "task-label", text: asks }),
+      el("p", { className: "task-text", text: scenario.user_task }),
+    ]),
+    controls,
   ]));
   const columns = el("div", { className: `columns ${runs.length > 1 ? "two" : "one"}` });
   for (const run of runs) {
@@ -329,14 +373,23 @@ function renderTabs() {
   const nav = document.getElementById("scenarios");
   nav.replaceChildren();
   for (const scenario of state.app.scenarios) {
-    const kind = scenario.kind ? ` (${scenario.kind})` : "";
     const button = el("button", {
       className: "scenario-tab",
+      text: scenario.title,
       attrs: { type: "button", "aria-current": String(scenario.id === state.scenario), title: scenario.id },
-    }, [el("span", { text: scenarioTitle(scenario.id) }), el("span", { className: "kind", text: kind })]);
+    });
     button.addEventListener("click", () => select({ scenario: scenario.id }));
     nav.append(button);
   }
+  markTabOverflow();
+  nav.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+// Tabs that do not fit scroll sideways; the faded edge tells the viewer there are more.
+function markTabOverflow() {
+  const nav = document.getElementById("scenarios");
+  const hasMoreRight = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1;
+  nav.classList.toggle("has-more", hasMoreRight);
 }
 
 function syncToggles() {
@@ -375,6 +428,8 @@ async function start() {
   for (const button of document.querySelectorAll("[data-mode]")) {
     button.addEventListener("click", () => select({ mode: button.dataset.mode }));
   }
+  document.getElementById("scenarios").addEventListener("scroll", markTabOverflow);
+  window.addEventListener("resize", markTabOverflow);
   readHash();
   try {
     const response = await fetch("/api/runs");
