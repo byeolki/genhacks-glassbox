@@ -4,13 +4,13 @@ Owner decision (2026-11-29): Qwen3-4B must not run on the Mac. Week 2b runs all 
 
 ## Instance
 
-- **Instance:** id `63146393`, South Korea, RTX 5090 32 GB, driver 580, 16 vCPU, 30 GB RAM, 60 GB disk. Price: about $0.50/h, billed while it exists.
-- **SSH:** `root@ssh7.vast.ai -p 30146` with key `~/.ssh/sex`. Everything goes through `scripts/vast.sh`.
+- **Instance:** rented per session with `scripts/vast.sh rent` (cheapest reliable RTX 5090 outside China, at least 28 GB RAM); the live instance is recorded in the gitignored `.vast-instance` file. Destroy at the end of every session.
+- **SSH:** key `~/.ssh/sex`; host and port come from `.vast-instance`. Everything goes through `scripts/vast.sh`.
 - **Remote layout:**
   - `/root/glassbox/repo`: a detached checkout, updated by `sync`;
   - `/root/glassbox/venv`: torch 2.15.0+cu132, CUDA available, transformers 5.24.1, from `uv.lock`;
   - `hf/` (HF cache), `activations/`, `data/`, `results/<tag>.log`.
-- **Budget:** account credit was $6.15 at rental and is shared with other projects. **Glassbox may spend at most $4.**
+- **Budget (week 3, owner):** spend the credit down to a **$0.50 floor** (shared account). `rent` refuses below floor + $0.50.
   - Run `scripts/vast.sh budget` before each job.
   - If credit drops below $2.20, stop starting jobs and report.
 
@@ -33,7 +33,7 @@ Owner decision (2026-11-29): Qwen3-4B must not run on the Mac. Week 2b runs all 
   3. run `scripts/vast.sh destroy`;
   4. confirm with `scripts/vast.sh budget` that the instance is gone;
   5. record the final cost in `docs/reports/status.md`.
-- Never rent another instance, change the instance, or top up credit. Only Aside does that, with the owner.
+- Rent only with `scripts/vast.sh rent`, one instance at a time, and never top up credit.
 
 ## Workflow
 

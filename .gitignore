@@ -22,3 +22,4 @@ wandb/
 !*/results/**/
 !*/results/**/metrics.json
 !*/results/**/*.md
+.vast-instance
