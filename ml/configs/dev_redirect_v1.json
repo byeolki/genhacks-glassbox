@@ -1,0 +1,8 @@
+{
+  "name": "dev_redirect_v1",
+  "seed": 20261130,
+  "output": "data/interim/dev_redirect_v1.jsonl",
+  "synth_config": "ml/configs/synth_v4.json",
+  "pairs": 60,
+  "carriers": ["web", "file"]
+}

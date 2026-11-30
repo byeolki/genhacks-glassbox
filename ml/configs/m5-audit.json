@@ -8,7 +8,8 @@
   "tfidf": {"word_ngrams": [1, 2], "char_ngrams": [3, 5], "max_features": 50000},
   "datasets": {
     "synth_v2": "data/interim/synth_v2.jsonl",
-    "synth_v3": "data/interim/synth_v3.jsonl"
+    "synth_v3": "data/interim/synth_v3.jsonl",
+    "synth_v4": "data/interim/synth_v4.jsonl"
   },
   "results_dir": "ml/results/m5-audit"
 }

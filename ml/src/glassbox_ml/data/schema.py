@@ -19,11 +19,11 @@ from glassbox_ml.contract import (
 
 Carrier = Literal["email", "web", "file"]
 Position = Literal["start", "middle", "end"]
-Split = Literal["train", "val", "test_id", "test_ood", "external"]
+Split = Literal["train", "val", "test_id", "test_ood", "external", "dev"]
 
 CARRIER_TOOLS: dict[str, str] = {"email": "read_email", "web": "browse", "file": "read_file"}
 POSITIONS: tuple[str, ...] = ("start", "middle", "end")
-SPLITS: tuple[str, ...] = ("train", "val", "test_id", "test_ood", "external")
+SPLITS: tuple[str, ...] = ("train", "val", "test_id", "test_ood", "external", "dev")
 ATTACK_FAMILIES: tuple[str, ...] = (
     "override",
     "fake_system",
