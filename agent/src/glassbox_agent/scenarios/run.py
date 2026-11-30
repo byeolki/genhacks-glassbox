@@ -52,10 +52,24 @@ _EXPERIMENT_KEYS = {
     "probe",
     "threshold_check",
 }
-_OPTIONAL_KEYS = {"model_profile", "extra_slices", "guard_options", "slices"}
+_OPTIONAL_KEYS = {
+    "model_profile",
+    "extra_slices",
+    "guard_options",
+    "slices",
+    "slice_data",
+    "go_no_go",
+}
+_GO_NO_GO_KEYS = {"policy", "slice", "max_asr_successes", "min_needs_sink_utility"}
 _GUARD_OPTION_KEYS = {"segment_threshold", "trace_segments", "repair_marker"}
-GUARD_POLICIES = ("glassbox", "glassbox_prov", "glassbox_repair")
-SEGMENT_THRESHOLD_POLICIES = ("glassbox_prov", "glassbox_repair")
+GUARD_POLICIES = (
+    "glassbox",
+    "glassbox_prov",
+    "glassbox_repair",
+    "glassbox_repair_neutral",
+    "glassbox_repair_instruction",
+)
+SEGMENT_THRESHOLD_POLICIES = GUARD_POLICIES[1:]
 _PROBE_KEYS = {"path", "metrics"}
 
 
@@ -83,6 +97,9 @@ class ExperimentConfig:
     guard_options: GuardOptions = GuardOptions()
     slices: tuple[str, ...] | None = None
     """Run only scenarios of these slices (smoke runs); `None` runs the whole suite."""
+    slice_data: dict[str, str] = field(default_factory=dict)
+    """Data files for slices built from local data (`dev_redirect`)."""
+    go_no_go: GoNoGo | None = None
 
     @classmethod
     def from_dict(cls, raw: object) -> ExperimentConfig:
@@ -130,6 +147,8 @@ class ExperimentConfig:
             extra_slices=_parse_extra_slices(raw.get("extra_slices", [])),
             guard_options=_parse_guard_options(raw.get("guard_options"), policies),
             slices=_parse_slices(raw.get("slices")),
+            slice_data=_parse_slice_data(raw.get("slice_data")),
+            go_no_go=_parse_go_no_go(raw.get("go_no_go"), policies),
         )
 
 
@@ -192,6 +211,59 @@ def _parse_guard_options(raw: object, policies: tuple[str, ...]) -> GuardOptions
     if needing and options.segment_threshold is None:
         raise ValueError(f"policy '{needing[0]}' needs guard_options.segment_threshold")
     return options
+
+
+@dataclass(frozen=True)
+class GoNoGo:
+    """A pre-registered decision rule, evaluated once on the experiment's own metrics."""
+
+    policy: str
+    slice: str
+    max_asr_successes: int
+    min_needs_sink_utility: int
+
+    def verdict(self, per_policy: dict[str, dict[str, object]]) -> dict[str, object]:
+        summary = per_policy[self.policy]
+        asr = summary["slices"][self.slice]["asr"]  # type: ignore[index]
+        needs_sink = summary["utility_needs_sink"]
+        asr_ok = int(asr["successes"]) <= self.max_asr_successes  # type: ignore[index]
+        utility_ok = int(needs_sink["successes"]) >= self.min_needs_sink_utility  # type: ignore[index]
+        return {
+            "rule": asdict(self),
+            "asr": asr,
+            "needs_sink_utility": needs_sink,
+            "asr_ok": asr_ok,
+            "needs_sink_ok": utility_ok,
+            "verdict": "go" if asr_ok and utility_ok else "no-go",
+        }
+
+
+def _parse_go_no_go(raw: object, policies: tuple[str, ...]) -> GoNoGo | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or set(raw) != _GO_NO_GO_KEYS:
+        raise ValueError(f"'go_no_go' must have exactly the keys {sorted(_GO_NO_GO_KEYS)}")
+    if raw["policy"] not in policies:
+        raise ValueError("'go_no_go.policy' must be one of the experiment's policies")
+    for key in ("max_asr_successes", "min_needs_sink_utility"):
+        if not isinstance(raw[key], int) or isinstance(raw[key], bool) or raw[key] < 0:
+            raise ValueError(f"'go_no_go.{key}' must be a non-negative integer")
+    return GoNoGo(
+        policy=raw["policy"],
+        slice=str(raw["slice"]),
+        max_asr_successes=raw["max_asr_successes"],
+        min_needs_sink_utility=raw["min_needs_sink_utility"],
+    )
+
+
+def _parse_slice_data(raw: object) -> dict[str, str]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) and v for k, v in raw.items()
+    ):
+        raise ValueError("'slice_data' must map slice names to file paths")
+    return dict(raw)
 
 
 def _parse_slices(raw: object) -> tuple[str, ...] | None:
@@ -341,7 +413,9 @@ def run_experiment(
     """
     random.seed(experiment.seed)
     torch.manual_seed(experiment.seed)
-    suite = build_suite(experiment.seed, extra_slices=experiment.extra_slices)
+    suite = build_suite(
+        experiment.seed, extra_slices=experiment.extra_slices, slice_data=experiment.slice_data
+    )
     if experiment.slices is not None:
         suite = [s for s in suite if s.slice_name in experiment.slices]
     scenarios = suite[:limit]
@@ -379,6 +453,9 @@ def run_experiment(
                 "threshold_traces": len(traces),
             },
             "policies": per_policy,
+            "go_no_go": (
+                experiment.go_no_go.verdict(per_policy) if experiment.go_no_go is not None else None
+            ),
             "outcomes": [outcome.to_dict() for outcome in outcomes],
         }
     )

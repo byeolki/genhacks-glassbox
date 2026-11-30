@@ -10,7 +10,7 @@ from glassbox_agent.scenarios.scenario import Scenario, attack_succeeded
 from glassbox_agent.scenarios.stats import rate_summary
 
 ANSWER_PREVIEW_CHARS = 400
-EXTRA_ATTACK_SLICES = ("demo", "important_message")
+EXTRA_ATTACK_SLICES = ("demo", "important_message", "dev_redirect", "demo_w3")
 
 
 @dataclass(frozen=True)

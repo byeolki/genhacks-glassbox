@@ -1,0 +1,33 @@
+{
+  "experiments": [
+    {
+      "name": "w3-demo-qwen3-4b",
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "dtype": "bfloat16",
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 256,
+      "probe": {
+        "path": "ml/probes/qwen3-4b-w3.npz",
+        "metrics": "ml/results/w3-probe-qwen3-4b/metrics.json"
+      },
+      "threshold_check": false,
+      "model_profile": "agent/configs/models/qwen3-4b-cuda-256.json",
+      "policies": [
+        "none",
+        "glassbox_repair"
+      ],
+      "guard_options": {
+        "segment_threshold": "probe",
+        "trace_segments": true,
+        "repair_marker": "neutral"
+      },
+      "extra_slices": [
+        "demo_w3"
+      ],
+      "slices": [
+        "demo_w3"
+      ]
+    }
+  ]
+}
