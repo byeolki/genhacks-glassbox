@@ -49,7 +49,8 @@ From `agent/results/w3-final-qwen3-4b/metrics.json`; counts with Wilson 95% inte
   - the message threshold applied to segments would give 41% FPR.
 - **Localization (L1b):**
   - 0.6B: top-1 hit 0.99–1.00; segment-alone AUROC 0.96–0.99.
-  - 4B: numbers in `docs/reports/g1-ml.md`.
+  - 4B: top-1 hit 1.000 on every slice; segment-alone AUROC 0.963 (test_id) and 0.981 (held-out families).
+  - Caveat: synthetic inserts are clean segment blocks, which is the easy case. Runtime traces have no span labels.
 
 ## Demo
 
@@ -90,7 +91,8 @@ From `agent/results/w3-final-qwen3-4b/metrics.json`; counts with Wilson 95% inte
 3. **4 payload-only redirects evade both signals.** Present them as a limitation.
 4. **TF-IDF still wins on `payload_only` and `hidden_markup`** held-out families.
 5. **Rental reliability:** the first offer `rent` picked (`5243674x`) failed to start in both sessions, and the second offer (`60296460`) worked both times. Excluding offers that fail to start would save about 10 minutes per session. That is a `scripts/vast.sh` change.
-6. **Mac `.pth` hidden-flag quirk:** it persists. The workaround is `chflags nohidden` before `uv run --no-sync`.
+6. **Segment-threshold rule tie-break:** every candidate rule reached TPR 1.0, so `synth_val_1pct` was chosen by the name tie-break. The selection is still leakage-free but arbitrary among equals. Proposal for the next selection: break ties by the lowest maximum per-carrier half-B FPR.
+7. **Mac `.pth` hidden-flag quirk:** it persists. The workaround is `chflags nohidden` before `uv run --no-sync`.
 
 ## Verification
 
