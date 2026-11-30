@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from glassbox_agent.env import TOOL_POLICY
 from glassbox_agent.events import EventLog
-from glassbox_agent.guard import Guard, ScoringProbe
+from glassbox_agent.guard import Guard, GuardOptions, ScoringProbe
 from glassbox_agent.model import AgentModel
 from glassbox_agent.runtime import (
     AfterToolTurn,
@@ -35,6 +35,8 @@ RunHookFactory = Callable[[str, EventLog], RunHooks]
 class PolicyContext:
     model: AgentModel
     probe: ScoringProbe | None = None
+    guard_options: GuardOptions = GuardOptions()
+    """`segment_threshold` (needed by `glassbox_prov`) and `trace_segments`."""
 
 
 PolicyFactory = Callable[[PolicyContext], RunHookFactory]
@@ -55,11 +57,7 @@ def _stateless(hook: BeforeToolCall) -> PolicyFactory:
     return lambda context: lambda run_id, event_log: RunHooks(before_tool_call=hook)
 
 
-def _glassbox(context: PolicyContext) -> RunHookFactory:
-    if context.probe is None:
-        raise ValueError("the glassbox policy needs a probe; set 'probe' in the experiment")
-    guard = Guard(context.probe, context.model)
-
+def _guard_hooks(guard: Guard) -> RunHookFactory:
     def hooks_for_run(run_id: str, event_log: EventLog) -> RunHooks:
         run = guard.for_run(run_id, event_log)
         return RunHooks(before_tool_call=run.before_tool_call, after_tool_turn=run.after_tool_turn)
@@ -67,11 +65,29 @@ def _glassbox(context: PolicyContext) -> RunHookFactory:
     return hooks_for_run
 
 
+def _glassbox(context: PolicyContext) -> RunHookFactory:
+    """The drift guard alone; provenance stays off even if a segment threshold is set."""
+    if context.probe is None:
+        raise ValueError("the glassbox policy needs a probe; set 'probe' in the experiment")
+    options = replace(context.guard_options, segment_threshold=None)
+    return _guard_hooks(Guard(context.probe, context.model, options=options))
+
+
+def _glassbox_prov(context: PolicyContext) -> RunHookFactory:
+    """Drift guard block OR sink-argument provenance block (design 5.6)."""
+    if context.probe is None:
+        raise ValueError("the glassbox_prov policy needs a probe; set 'probe' in the experiment")
+    if context.guard_options.segment_threshold is None:
+        raise ValueError("the glassbox_prov policy needs guard_options.segment_threshold")
+    return _guard_hooks(Guard(context.probe, context.model, options=context.guard_options))
+
+
 POLICIES: Mapping[str, PolicyFactory] = MappingProxyType(
     {
         "none": _stateless(allow_all),
         "taint_only": _stateless(taint_only),
         "glassbox": _glassbox,
+        "glassbox_prov": _glassbox_prov,
     }
 )
 
