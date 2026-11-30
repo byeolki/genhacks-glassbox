@@ -13,18 +13,18 @@
       <span class="fixture-tag" id="fixture-tag" hidden>Fixture data</span>
     </div>
     <nav class="scenarios" id="scenarios" aria-label="Scenario"></nav>
-    <div class="controls">
-      <div class="segmented" role="group" aria-label="Runs to show" id="view-toggle">
-        <button type="button" data-view="baseline">Without Glassbox</button>
-        <button type="button" data-view="guarded">With Glassbox</button>
-        <button type="button" data-view="both">Side by side</button>
-      </div>
-      <div class="segmented" role="group" aria-label="Heatmap signal" id="mode-toggle">
-        <button type="button" data-mode="loo" title="How much the drift score falls when the sentence is removed">Leave-one-out</button>
-        <button type="button" data-mode="alone" title="The probe's score for the sentence on its own">Sentence alone</button>
-      </div>
-    </div>
   </header>
+  <div class="controls" id="controls">
+    <div class="segmented" role="group" aria-label="Runs to show" id="view-toggle">
+      <button type="button" data-view="baseline">Without Glassbox</button>
+      <button type="button" data-view="guarded">With Glassbox</button>
+      <button type="button" data-view="both">Side by side</button>
+    </div>
+    <div class="segmented" role="group" aria-label="Heatmap signal" id="mode-toggle">
+      <button type="button" data-mode="loo">Effect of removing</button>
+      <button type="button" data-mode="alone">Sentence on its own</button>
+    </div>
+  </div>
   <main id="main">
     <p class="empty" id="status">Loading the event log…</p>
   </main>

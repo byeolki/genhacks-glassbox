@@ -1,5 +1,5 @@
 // Headless screenshots of every scenario for the U1 visual check; never opens a window.
-// Usage: NODE_PATH=<dir containing playwright-core> node ui/tests/screenshots.cjs <base-url> <out-dir>
+// Usage: NODE_PATH=<dir containing playwright-core> node ui/tests/screenshots.cjs <base-url> <out-dir> [scenario,ids]
 "use strict";
 
 const fs = require("node:fs");
@@ -11,6 +11,8 @@ const VIEWPORTS = [
   { width: 1920, height: 1080 },
 ];
 const SHOTS = [
+  { view: "baseline", mode: "loo" },
+  { view: "guarded", mode: "loo" },
   { view: "both", mode: "loo" },
   { view: "guarded", mode: "alone" },
 ];
@@ -38,8 +40,9 @@ async function smallestBodyText(page) {
 }
 
 async function main() {
-  const [baseUrl, outDir] = process.argv.slice(2);
-  if (!baseUrl || !outDir) throw new Error("usage: screenshots.cjs <base-url> <out-dir>");
+  const [baseUrl, outDir, scenarioList] = process.argv.slice(2);
+  if (!baseUrl || !outDir) throw new Error("usage: screenshots.cjs <base-url> <out-dir> [scenario,ids]");
+  const only = scenarioList ? new Set(scenarioList.split(",")) : null;
   fs.mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   try {
@@ -48,7 +51,7 @@ async function main() {
     const runs = await (await page.request.get(`${baseUrl}/api/runs`)).json();
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport);
-      for (const scenario of runs.scenarios) {
+      for (const scenario of runs.scenarios.filter((s) => !only || only.has(s.id))) {
         for (const shot of SHOTS) {
           const hash = new URLSearchParams({ scenario: scenario.id, ...shot });
           await page.goto(`${baseUrl}/#${hash}`);
