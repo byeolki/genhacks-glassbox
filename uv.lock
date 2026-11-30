@@ -12,6 +12,7 @@ members = [
     "glassbox",
     "glassbox-agent",
     "glassbox-ml",
+    "glassbox-ui",
 ]
 
 [[package]]
@@ -295,6 +296,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "glassbox-agent" },
     { name = "glassbox-ml" },
+    { name = "glassbox-ui" },
 ]
 
 [package.dev-dependencies]
@@ -307,6 +309,7 @@ dev = [
 requires-dist = [
     { name = "glassbox-agent", editable = "agent" },
     { name = "glassbox-ml", editable = "ml" },
+    { name = "glassbox-ui", editable = "ui" },
 ]
 
 [package.metadata.requires-dev]
@@ -356,6 +359,11 @@ requires-dist = [
     { name = "torch" },
     { name = "transformers" },
 ]
+
+[[package]]
+name = "glassbox-ui"
+version = "0.1.0"
+source = { editable = "ui" }
 
 [[package]]
 name = "h11"

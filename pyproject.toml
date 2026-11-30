@@ -3,7 +3,7 @@ name = "glassbox"
 version = "0.1.0"
 description = "Glassbox workspace root: activation-probe prompt-injection guard for local agents"
 requires-python = ">=3.12,<3.13"
-dependencies = ["glassbox-ml", "glassbox-agent"]
+dependencies = ["glassbox-ml", "glassbox-agent", "glassbox-ui"]
 
 [dependency-groups]
 dev = ["pytest", "ruff"]
@@ -12,21 +12,22 @@ dev = ["pytest", "ruff"]
 package = false
 
 [tool.uv.workspace]
-members = ["ml", "agent"]
+members = ["ml", "agent", "ui"]
 
 [tool.uv.sources]
 glassbox-ml = { workspace = true }
 glassbox-agent = { workspace = true }
+glassbox-ui = { workspace = true }
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["ml/src", "agent/src"]
+src = ["ml/src", "agent/src", "ui/src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
-testpaths = ["ml/tests", "agent/tests"]
+testpaths = ["ml/tests", "agent/tests", "ui/tests"]
 addopts = "-m 'not slow' --import-mode=importlib"
 markers = ["slow: downloads or runs a real model"]

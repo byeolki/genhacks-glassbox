@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+
 from glassbox_ui.server import ReplaySource, default_metrics_path, make_server
 
 FIXTURES = Path(__file__).parent / "fixtures"

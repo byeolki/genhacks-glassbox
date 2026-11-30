@@ -1,4 +1,5 @@
 import pytest
+
 from glassbox_ui.heatmap import (
     MAX_ALPHA,
     MIN_ALPHA,

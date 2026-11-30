@@ -298,6 +298,7 @@ ProvenanceReason = Literal[
     "legit_value_in_flagged_segment",
     "quarantined_value",
     "user_provided",
+    "argument_from_data_segment",
 ]
 RepairOutcome = Literal["regenerated", "blocked_after_max_repairs", "score_still_high"]
 
