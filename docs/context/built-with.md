@@ -24,3 +24,4 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | LLMail-Inject (`microsoft/llmail-inject-challenge`, MIT) | Dataset | External held-out set of real adaptive email injections (phase 2) |
 | joblib | Library | Parallel per-layer probe cross-validation |
 | Qwen3-4B-Instruct-2507 (Alibaba Qwen, Apache-2.0; revision cdbee75f) | Model | Week 2b agent and probe model (bf16 on MPS) |
+| Playwright (`playwright-core`, headless Chromium) | Dev tool | Headless screenshots of the demo UI for the visual check |

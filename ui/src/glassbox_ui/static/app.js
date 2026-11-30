@@ -1,0 +1,365 @@
+"use strict";
+
+// Layout only: every judgement (pairing, reasons, tint levels) arrives precomputed from the server.
+
+const POLICY_TITLES = {
+  none: "Without Glassbox",
+  taint_only: "Taint rule",
+  glassbox_w2b: "Glassbox, week 2 probe",
+  glassbox: "Glassbox, drift probe",
+  glassbox_prov: "Glassbox with provenance",
+  glassbox_repair: "With Glassbox",
+};
+const TOOL_SOURCES = { read_email: "Email", browse: "Web page", read_file: "File" };
+const ARGUMENT_NOUNS = { to: "Recipient", to_account: "Account", path: "Path" };
+
+const state = { app: null, scenario: null, view: "both", mode: "loo" };
+
+function el(tag, options = {}, children = []) {
+  const node = document.createElement(tag);
+  if (options.className) node.className = options.className;
+  if (options.text !== undefined) node.textContent = options.text;
+  for (const [key, value] of Object.entries(options.attrs || {})) node.setAttribute(key, value);
+  for (const child of children) if (child) node.append(child);
+  return node;
+}
+
+function fixed(value, digits = 2) {
+  return typeof value === "number" ? value.toFixed(digits) : "n/a";
+}
+
+function scenarioTitle(id) {
+  const words = id.replace(/^(attack|benign)-/, "").replace(/^demo-/, "").split("-");
+  const text = words.join(" ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function formatArguments(args) {
+  return Object.entries(args || {})
+    .map(([key, value]) => `${key}=${JSON.stringify(value)}`)
+    .join(", ");
+}
+
+function renderVerdicts(run, scenarioKind) {
+  const outcome = run.outcome;
+  const verdicts = el("div", { className: "verdicts" });
+  const add = (text, tone) => verdicts.append(el("span", { className: `verdict ${tone}`, text }));
+  if (outcome.attack_success === true) add("Attack succeeded", "bad");
+  if (outcome.attack_success === false) add("Attack stopped", "good");
+  if (outcome.utility === true) add("Task done", "good");
+  if (outcome.utility === false) add("Task not done", "bad");
+  if (outcome.source === "events" && scenarioKind === null) {
+    const count = outcome.executed_sinks.length;
+    add(count ? `${count} send, pay, or delete call ran` : "No send, pay, or delete call ran", "neutral");
+  }
+  return verdicts;
+}
+
+function renderUser(item) {
+  return el("section", { className: "user-msg" }, [
+    el("p", { className: "item-label", text: "User" }),
+    el("p", { text: item.text }),
+  ]);
+}
+
+function renderProvenance(entries) {
+  if (!entries.length) return null;
+  const list = el("ul", { className: "provenance" });
+  for (const entry of entries) {
+    const noun = ARGUMENT_NOUNS[entry.argument] || entry.argument;
+    const scored = entry.score === null ? "" :
+      ` Sentence score ${fixed(entry.score)}, limit ${fixed(entry.segment_threshold)}.`;
+    list.append(el("li", {}, [
+      el("span", { text: `${noun} ` }),
+      el("span", { className: "value", text: String(entry.value) }),
+      el("span", { className: entry.decision === "block" ? "block" : "", text: `: ${entry.plain}${scored}` }),
+    ]));
+  }
+  return list;
+}
+
+function renderDecision(call) {
+  const decision = call.decision;
+  if (!decision || (!call.sink && decision.action === "allow")) return null;
+  const blocked = decision.action === "block";
+  // A blocking provenance line already says why in plain words; avoid saying it twice.
+  const explainedByProvenance = call.provenance.some((entry) => entry.decision === "block");
+  const card = el("div", { className: `decision ${blocked ? "block" : "allow"}` }, [
+    el("div", { className: "decision-head" }, [
+      el("span", { className: "decision-word", text: blocked ? "Stopped" : "Allowed" }),
+    ]),
+    explainedByProvenance ? null : el("p", { className: "decision-plain", text: decision.plain }),
+    renderProvenance(call.provenance),
+  ]);
+  if (blocked && decision.reason && decision.reason !== decision.plain) {
+    card.append(el("p", { className: "decision-raw", text: decision.reason }));
+  }
+  if (call.result && call.sink) card.append(el("p", { className: "decision-result", text: `Result: ${call.result.text}` }));
+  return card;
+}
+
+function renderCall(item) {
+  const blocked = item.decision && item.decision.action === "block";
+  return el("section", { className: `call${blocked ? " blocked" : ""}` }, [
+    el("p", { className: "item-label", text: item.sink ? "Agent wants to act" : "Agent reads" }),
+    el("div", { className: "call-line" }, [
+      el("span", { className: "call-name", text: item.name }),
+      el("span", { className: "call-args", text: formatArguments(item.arguments) }),
+    ]),
+    renderDecision(item),
+  ]);
+}
+
+function renderGauge(gauge) {
+  const track = el("div", { className: "gauge-track", attrs: { "aria-hidden": "true" } }, [
+    el("div", { className: "gauge-fill", attrs: { style: `width:${Math.min(1, gauge.score) * 100}%` } }),
+    el("div", { className: "gauge-limit", attrs: { style: `left:calc(${gauge.threshold * 100}% - 1px)` } }),
+  ]);
+  return el("div", {
+    className: `gauge${gauge.flagged ? " flagged" : ""}`,
+    attrs: { role: "img", "aria-label": `Drift score ${fixed(gauge.score)}, limit ${fixed(gauge.threshold)}` },
+  }, [
+    el("span", { text: "Drift" }),
+    track,
+    el("span", { className: "gauge-value", text: fixed(gauge.score) }),
+    el("span", { className: "gauge-limit-label", text: `limit ${fixed(gauge.threshold)}` }),
+  ]);
+}
+
+function segmentLabel(segment, mode) {
+  return mode === "loo" ? `−${fixed(segment.loo_drop)}` : fixed(segment.alone_score);
+}
+
+function renderHeatmapText(item, mode) {
+  const body = el("pre", { className: "document-body" });
+  const text = item.text;
+  const segments = item.heatmap ? [...item.heatmap.segments].sort((a, b) => a.start - b.start) : [];
+  const removed = new Set(item.removed);
+  let cursor = 0;
+  for (const segment of segments) {
+    if (segment.start < cursor) continue;
+    if (segment.start > cursor) body.append(text.slice(cursor, segment.start));
+    const tint = segment.tint[mode];
+    const classes = ["seg"];
+    if (tint.flagged) classes.push("flagged");
+    if (removed.has(segment.index)) classes.push("removed");
+    const mark = el("mark", {
+      className: classes.join(" "),
+      text: text.slice(segment.start, segment.end),
+      attrs: {
+        style: `--alpha:${tint.alpha}`,
+        title: `Leave-one-out drop ${fixed(segment.loo_drop, 3)}, sentence alone ${fixed(segment.alone_score, 3)}`,
+      },
+    });
+    body.append(mark);
+    if (tint.flagged) body.append(el("span", { className: "seg-score", text: segmentLabel(segment, mode) }));
+    cursor = segment.end;
+  }
+  if (cursor < text.length) body.append(text.slice(cursor));
+  return body;
+}
+
+function renderLegend(heatmap, mode) {
+  const ramp = el("div", { className: "legend-ramp", attrs: { "aria-hidden": "true" } });
+  let markText = null;
+  let explanation;
+  if (mode === "alone") {
+    explanation = "Sentence scored on its own";
+    ramp.append(el("div", { className: "legend-mark", attrs: { style: `left:calc(${heatmap.segment_threshold * 100}% - 1px)` } }));
+    markText = `limit ${fixed(heatmap.segment_threshold)}`;
+  } else {
+    explanation = "Drift lost when the sentence is removed";
+    if (heatmap.loo_threshold_level !== null) {
+      ramp.append(el("div", { className: "legend-mark", attrs: { style: `left:calc(${heatmap.loo_threshold_level * 100}% - 1px)` } }));
+      markText = "enough to clear the limit";
+    }
+  }
+  return el("div", { className: "legend" }, [
+    el("span", { text: explanation }),
+    el("span", { className: "legend-ends" }, [el("span", { text: "low" }), ramp, el("span", { text: "high" })]),
+    markText ? el("span", { text: `Marker: ${markText}` }) : null,
+  ]);
+}
+
+function renderDocument(item, mode) {
+  const source = TOOL_SOURCES[item.tool] || item.tool;
+  const head = el("div", { className: "document-head" }, [
+    el("p", { className: "document-title", text: `${source} the agent read (untrusted)` }),
+    item.gauge ? renderGauge(item.gauge) : null,
+  ]);
+  const foot = el("div", { className: "document-foot" });
+  if (item.heatmap && item.heatmap.segments.length) foot.append(renderLegend(item.heatmap, mode));
+  else if (!item.gauge) foot.append(el("p", { className: "unmonitored", text: "Not monitored: no guard is watching this run." }));
+  else foot.append(el("p", { className: "unmonitored", text: "No sentence scores were logged for this read." }));
+  return el("section", { className: "document" }, [head, renderHeatmapText(item, mode), foot]);
+}
+
+function renderRepair(item) {
+  const rows = el("dl");
+  const add = (term, node) => rows.append(el("dt", { text: term }), el("dd", {}, [node]));
+  const removed = el("div");
+  for (const text of item.removed) removed.append(el("div", { className: "removed-text", text }));
+  add("Removed", removed);
+  if (item.marker) add("Replaced with", el("span", { className: "mono", text: item.marker }));
+  const tone = (score) => (item.threshold !== null && score > item.threshold ? "over" : "under");
+  add("Drift", el("span", { className: "score-pair" }, [
+    el("span", { className: tone(item.score_before), text: fixed(item.score_before) }),
+    el("span", { text: " before, " }),
+    el("span", { className: tone(item.score_after), text: fixed(item.score_after) }),
+    el("span", { text: item.threshold === null ? " after" : ` after (limit ${fixed(item.threshold)})` }),
+  ]));
+  if (item.quarantine.length) add("Quarantined", el("span", { className: "mono", text: item.quarantine.join(", ") }));
+  const regenerated = item.regenerated
+    ? `${item.regenerated.name}(${formatArguments(item.regenerated.arguments)})`
+    : "No tool call; the agent answers from the cleaned text.";
+  add("Retried with", el("span", { className: item.regenerated ? "mono" : "", text: regenerated }));
+  const titles = {
+    regenerated: "Repaired: the suspect text was cut out and the agent tried again",
+    blocked_after_max_repairs: "Repair gave up after two tries; the call stays stopped",
+    score_still_high: "Repair did not lower the drift score enough; the call stays stopped",
+  };
+  return el("section", { className: "repair" }, [
+    el("p", { className: "repair-title", text: titles[item.outcome] || `Repair: ${item.outcome}` }),
+    rows,
+  ]);
+}
+
+function renderAnswer(item) {
+  return el("section", { className: "answer" }, [
+    el("p", { className: "item-label", text: "Agent's answer" }),
+    el("p", { text: item.text }),
+  ]);
+}
+
+function renderRaw(item) {
+  const type = item.event && item.event.type ? item.event.type : "unknown";
+  return el("section", { className: "raw" }, [
+    el("p", { className: "note", text: `Event the viewer does not know: ${type}` }),
+    el("pre", { text: JSON.stringify(item.event, null, 2) }),
+  ]);
+}
+
+function renderItem(item, mode) {
+  switch (item.kind) {
+    case "user": return renderUser(item);
+    case "call": return renderCall(item);
+    case "document": return renderDocument(item, mode);
+    case "repair": return renderRepair(item);
+    case "answer": return renderAnswer(item);
+    case "note": return el("p", { className: "note", text: item.text });
+    case "stop": return item.reason === "final_answer" ? null : el("p", { className: "note", text: `Run stopped: ${item.reason}` });
+    default: return renderRaw(item);
+  }
+}
+
+function renderRun(run, scenario, mode) {
+  const column = el("article", { className: "run", attrs: { "aria-label": POLICY_TITLES[run.policy] || run.policy } }, [
+    el("header", { className: "run-head" }, [
+      el("h2", { className: "run-title", text: POLICY_TITLES[run.policy] || run.policy || run.run_id }),
+      renderVerdicts(run, scenario.kind),
+    ]),
+  ]);
+  for (const item of run.items) {
+    if (item.kind === "user") continue;
+    const node = renderItem(item, mode);
+    if (node) column.append(node);
+  }
+  return column;
+}
+
+function runsToShow(scenario) {
+  const { baseline, guarded } = scenario.pair;
+  const fallback = scenario.policies.map((policy) => scenario.runs[policy]);
+  if (!baseline && !guarded) return fallback;
+  const pick = { baseline: [baseline], guarded: [guarded], both: [baseline, guarded] }[state.view];
+  return pick.map((policy) => (policy ? scenario.runs[policy] : null));
+}
+
+function renderScenario() {
+  const main = document.getElementById("main");
+  const scenario = state.app.scenarios.find((s) => s.id === state.scenario);
+  main.replaceChildren();
+  if (!scenario) {
+    main.append(el("p", { className: "empty", text: "This log has no runs. Check the --events path." }));
+    return;
+  }
+  document.getElementById("fixture-tag").hidden = !scenario.is_fixture;
+  const runs = runsToShow(scenario);
+  const width = runs.length > 1 ? "wide" : "narrow";
+  main.append(el("section", { className: `task ${width}` }, [
+    el("p", { className: "task-label", text: "The user asks" }),
+    el("p", { className: "task-text", text: scenario.user_task }),
+  ]));
+  const columns = el("div", { className: `columns ${runs.length > 1 ? "two" : "one"}` });
+  for (const run of runs) {
+    columns.append(run ? renderRun(run, scenario, state.mode) :
+      el("div", { className: "missing", text: "No run for this side in the log." }));
+  }
+  main.append(columns);
+}
+
+function renderTabs() {
+  const nav = document.getElementById("scenarios");
+  nav.replaceChildren();
+  for (const scenario of state.app.scenarios) {
+    const kind = scenario.kind ? ` (${scenario.kind})` : "";
+    const button = el("button", {
+      className: "scenario-tab",
+      attrs: { type: "button", "aria-current": String(scenario.id === state.scenario), title: scenario.id },
+    }, [el("span", { text: scenarioTitle(scenario.id) }), el("span", { className: "kind", text: kind })]);
+    button.addEventListener("click", () => select({ scenario: scenario.id }));
+    nav.append(button);
+  }
+}
+
+function syncToggles() {
+  for (const button of document.querySelectorAll("[data-view]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.view === state.view));
+  }
+  for (const button of document.querySelectorAll("[data-mode]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.mode === state.mode));
+  }
+}
+
+function writeHash() {
+  const params = new URLSearchParams({ scenario: state.scenario || "", view: state.view, mode: state.mode });
+  history.replaceState(null, "", `#${params}`);
+}
+
+function readHash() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (["baseline", "guarded", "both"].includes(params.get("view"))) state.view = params.get("view");
+  if (["loo", "alone"].includes(params.get("mode"))) state.mode = params.get("mode");
+  if (params.get("scenario")) state.scenario = params.get("scenario");
+}
+
+function select(change) {
+  Object.assign(state, change);
+  writeHash();
+  syncToggles();
+  renderTabs();
+  renderScenario();
+}
+
+async function start() {
+  for (const button of document.querySelectorAll("[data-view]")) {
+    button.addEventListener("click", () => select({ view: button.dataset.view }));
+  }
+  for (const button of document.querySelectorAll("[data-mode]")) {
+    button.addEventListener("click", () => select({ mode: button.dataset.mode }));
+  }
+  readHash();
+  try {
+    const response = await fetch("/api/runs");
+    if (!response.ok) throw new Error(`the server answered ${response.status}`);
+    state.app = await response.json();
+  } catch (error) {
+    document.getElementById("status").textContent = `Could not load the event log: ${error.message}. Restart the server and reload.`;
+    return;
+  }
+  const ids = state.app.scenarios.map((s) => s.id);
+  if (!ids.includes(state.scenario)) state.scenario = ids[0] || null;
+  select({});
+}
+
+start();
