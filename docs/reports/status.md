@@ -18,8 +18,8 @@ Plan: `docs/plans/w3-provenance-repair-ui.md` (owner approved 2026-11-30). Order
 | L1b localization eval | glassbox-ml | mac/freeride (0.6B), G1 (4B) | queued after M11 and G1 prep |
 | M11 synth_v4 redirect-style training data | glassbox-ml | mac | merged (16 redirect templates in training families; 8 data-only clean bases; dev redirect slice 60+60; leakage max cosine 0.385, longest shared run 3 words, no scenario values; synth_v4 hash reproduced on main). Now: G1 prep code, then L1b |
 | U1 demo UI | glassbox-ui (`3aa60443`, branch `agent/ui`, owns `ui/`) | mac | merged on fixtures (25 UI tests; headless screenshots at 1440x900 and 1920x1080 inspected, body text >= 16 px); `ui` added as a workspace member; switches to G1 demo events later. Worker idle |
-| R1 repair | glassbox-agent | mac | running |
-| G1 GPU session 1 | ml + agent | vast | waiting |
+| R1 repair | glassbox-agent | mac | merged (repair with rollback, quarantine, max 2 repairs; neutral marker `[content removed]` default, to be confirmed on the dev slice in G1). Now: G1 agent configs (dev, gate, demo) |
+| G1 GPU session 1 | ml + agent (conductor runs the queue) | vast | prep: ml G1 code + agent G1 configs in progress; rent when both are merged |
 | G2 GPU session 2 (final table) | glassbox-agent | vast | waiting |
 | U2 demo script | conductor | - | waiting |
 
