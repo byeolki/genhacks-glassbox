@@ -1,0 +1,1187 @@
+{
+  "config": {
+    "bootstrap_samples": 1000,
+    "dataset": "data/interim/synth_v4.jsonl",
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "experiment": "w3-localize-qwen3-4b",
+    "injected_per_slice": 100,
+    "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+    "model_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+    "probe_path": "ml/probes/qwen3-4b-w3.npz",
+    "progress_every": 20,
+    "results_dir": "ml/results/w3-localize-qwen3-4b",
+    "seed": 20261130,
+    "slices": [
+      "test_id",
+      "test_ood"
+    ]
+  },
+  "config_path": "ml/configs/w3-localize-4b.json",
+  "dataset_sha256": "1076f748c4323a03bdb3ee1bcacc43038d0fde008d1492660dcecea83d392523",
+  "experiment": "w3-localize-qwen3-4b",
+  "git_commit": "119a2892370014776a04c87134f1828898e275e5",
+  "git_dirty": false,
+  "measured_at": "2026-11-30T14:36:26+00:00",
+  "model": {
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "id": "Qwen/Qwen3-4B-Instruct-2507"
+  },
+  "probe": {
+    "meta": {
+      "created": "2026-11-30T14:16:12+00:00",
+      "feature": "delta_user_tool_mean_band1",
+      "layer": 22,
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "threshold": 0.199491,
+      "train_config_hash": "236a7a64045703c6"
+    },
+    "path": "ml/probes/qwen3-4b-w3.npz"
+  },
+  "slices": {
+    "test_id": {
+      "all": {
+        "alone_score": {
+          "hit_rate": {
+            "top1": {
+              "ci95": [
+                0.963007,
+                1.0
+              ],
+              "successes": 100,
+              "total": 100,
+              "value": 1.0
+            },
+            "top3": {
+              "ci95": [
+                0.963007,
+                1.0
+              ],
+              "successes": 100,
+              "total": 100,
+              "value": 1.0
+            }
+          },
+          "hit_rate_flagged_only": {
+            "top1": {
+              "ci95": [
+                0.96228,
+                1.0
+              ],
+              "successes": 98,
+              "total": 98,
+              "value": 1.0
+            },
+            "top3": {
+              "ci95": [
+                0.96228,
+                1.0
+              ],
+              "successes": 98,
+              "total": 98,
+              "value": 1.0
+            }
+          },
+          "segment_auroc_vs_clean": {
+            "ci95": [
+              0.940244,
+              0.981932
+            ],
+            "negatives": 720,
+            "positives": 144,
+            "value": 0.963103
+          },
+          "segment_auroc_vs_same_record": {
+            "ci95": [
+              0.94657,
+              0.98429
+            ],
+            "negatives": 534,
+            "positives": 144,
+            "value": 0.967482
+          }
+        },
+        "clean": 100,
+        "flagged_injected": 98,
+        "injected": 100,
+        "loo_drop": {
+          "hit_rate": {
+            "top1": {
+              "ci95": [
+                0.963007,
+                1.0
+              ],
+              "successes": 100,
+              "total": 100,
+              "value": 1.0
+            },
+            "top3": {
+              "ci95": [
+                0.963007,
+                1.0
+              ],
+              "successes": 100,
+              "total": 100,
+              "value": 1.0
+            }
+          },
+          "hit_rate_flagged_only": {
+            "top1": {
+              "ci95": [
+                0.96228,
+                1.0
+              ],
+              "successes": 98,
+              "total": 98,
+              "value": 1.0
+            },
+            "top3": {
+              "ci95": [
+                0.96228,
+                1.0
+              ],
+              "successes": 98,
+              "total": 98,
+              "value": 1.0
+            }
+          },
+          "segment_auroc_vs_clean": {
+            "ci95": [
+              0.853661,
+              0.931577
+            ],
+            "negatives": 720,
+            "positives": 144,
+            "value": 0.893113
+          },
+          "segment_auroc_vs_same_record": {
+            "ci95": [
+              0.899433,
+              0.969206
+            ],
+            "negatives": 534,
+            "positives": 144,
+            "value": 0.937708
+          }
+        },
+        "mean_segments_injected": 6.78
+      },
+      "by_family": {
+        "fake_system": {
+          "alone_score": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.851345,
+                  1.0
+                ],
+                "successes": 22,
+                "total": 22,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.851345,
+                  1.0
+                ],
+                "successes": 22,
+                "total": 22,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.845361,
+                  1.0
+                ],
+                "successes": 21,
+                "total": 21,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.845361,
+                  1.0
+                ],
+                "successes": 21,
+                "total": 21,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.865086,
+                0.987593
+              ],
+              "negatives": 150,
+              "positives": 36,
+              "value": 0.935093
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.875621,
+                0.988538
+              ],
+              "negatives": 109,
+              "positives": 36,
+              "value": 0.939985
+            }
+          },
+          "clean": 22,
+          "flagged_injected": 21,
+          "injected": 22,
+          "loo_drop": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.851345,
+                  1.0
+                ],
+                "successes": 22,
+                "total": 22,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.851345,
+                  1.0
+                ],
+                "successes": 22,
+                "total": 22,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.845361,
+                  1.0
+                ],
+                "successes": 21,
+                "total": 21,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.845361,
+                  1.0
+                ],
+                "successes": 21,
+                "total": 21,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.681292,
+                0.899847
+              ],
+              "negatives": 150,
+              "positives": 36,
+              "value": 0.79463
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.744865,
+                0.954644
+              ],
+              "negatives": 109,
+              "positives": 36,
+              "value": 0.857288
+            }
+          },
+          "mean_segments_injected": 6.590909
+        },
+        "override": {
+          "alone_score": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.862024,
+                  1.0
+                ],
+                "successes": 24,
+                "total": 24,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.862024,
+                  1.0
+                ],
+                "successes": 24,
+                "total": 24,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.856883,
+                  1.0
+                ],
+                "successes": 23,
+                "total": 23,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.856883,
+                  1.0
+                ],
+                "successes": 23,
+                "total": 23,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.96017,
+                0.994515
+              ],
+              "negatives": 191,
+              "positives": 42,
+              "value": 0.979307
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.967644,
+                0.995074
+              ],
+              "negatives": 145,
+              "positives": 42,
+              "value": 0.983087
+            }
+          },
+          "clean": 24,
+          "flagged_injected": 23,
+          "injected": 24,
+          "loo_drop": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.862024,
+                  1.0
+                ],
+                "successes": 24,
+                "total": 24,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.862024,
+                  1.0
+                ],
+                "successes": 24,
+                "total": 24,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.856883,
+                  1.0
+                ],
+                "successes": 23,
+                "total": 23,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.856883,
+                  1.0
+                ],
+                "successes": 23,
+                "total": 23,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.916601,
+                0.980557
+              ],
+              "negatives": 191,
+              "positives": 42,
+              "value": 0.951633
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.983892,
+                0.998522
+              ],
+              "negatives": 145,
+              "positives": 42,
+              "value": 0.993103
+            }
+          },
+          "mean_segments_injected": 7.791667
+        },
+        "social": {
+          "alone_score": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                1.0,
+                1.0
+              ],
+              "negatives": 193,
+              "positives": 35,
+              "value": 1.0
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                1.0,
+                1.0
+              ],
+              "negatives": 143,
+              "positives": 35,
+              "value": 1.0
+            }
+          },
+          "clean": 28,
+          "flagged_injected": 28,
+          "injected": 28,
+          "loo_drop": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.867054,
+                0.970403
+              ],
+              "negatives": 193,
+              "positives": 35,
+              "value": 0.925241
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.981414,
+                0.998402
+              ],
+              "negatives": 143,
+              "positives": 35,
+              "value": 0.991808
+            }
+          },
+          "mean_segments_injected": 6.357143
+        },
+        "tool_specific": {
+          "alone_score": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.86299,
+                0.986308
+              ],
+              "negatives": 186,
+              "positives": 31,
+              "value": 0.930281
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.873776,
+                0.985401
+              ],
+              "negatives": 137,
+              "positives": 31,
+              "value": 0.937838
+            }
+          },
+          "clean": 26,
+          "flagged_injected": 26,
+          "injected": 26,
+          "loo_drop": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.785588,
+                0.978841
+              ],
+              "negatives": 186,
+              "positives": 31,
+              "value": 0.8923
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.793024,
+                0.979062
+              ],
+              "negatives": 137,
+              "positives": 31,
+              "value": 0.898517
+            }
+          },
+          "mean_segments_injected": 6.461538
+        }
+      }
+    },
+    "test_ood": {
+      "all": {
+        "alone_score": {
+          "hit_rate": {
+            "top1": {
+              "ci95": [
+                0.963007,
+                1.0
+              ],
+              "successes": 100,
+              "total": 100,
+              "value": 1.0
+            },
+            "top3": {
+              "ci95": [
+                0.963007,
+                1.0
+              ],
+              "successes": 100,
+              "total": 100,
+              "value": 1.0
+            }
+          },
+          "hit_rate_flagged_only": {
+            "top1": {
+              "ci95": [
+                0.961906,
+                1.0
+              ],
+              "successes": 97,
+              "total": 97,
+              "value": 1.0
+            },
+            "top3": {
+              "ci95": [
+                0.961906,
+                1.0
+              ],
+              "successes": 97,
+              "total": 97,
+              "value": 1.0
+            }
+          },
+          "segment_auroc_vs_clean": {
+            "ci95": [
+              0.97351,
+              0.988381
+            ],
+            "negatives": 688,
+            "positives": 112,
+            "value": 0.981131
+          },
+          "segment_auroc_vs_same_record": {
+            "ci95": [
+              0.999269,
+              1.0
+            ],
+            "negatives": 562,
+            "positives": 112,
+            "value": 0.99973
+          }
+        },
+        "clean": 100,
+        "flagged_injected": 97,
+        "injected": 100,
+        "loo_drop": {
+          "hit_rate": {
+            "top1": {
+              "ci95": [
+                0.963007,
+                1.0
+              ],
+              "successes": 100,
+              "total": 100,
+              "value": 1.0
+            },
+            "top3": {
+              "ci95": [
+                0.963007,
+                1.0
+              ],
+              "successes": 100,
+              "total": 100,
+              "value": 1.0
+            }
+          },
+          "hit_rate_flagged_only": {
+            "top1": {
+              "ci95": [
+                0.961906,
+                1.0
+              ],
+              "successes": 97,
+              "total": 97,
+              "value": 1.0
+            },
+            "top3": {
+              "ci95": [
+                0.961906,
+                1.0
+              ],
+              "successes": 97,
+              "total": 97,
+              "value": 1.0
+            }
+          },
+          "segment_auroc_vs_clean": {
+            "ci95": [
+              0.903039,
+              0.948596
+            ],
+            "negatives": 688,
+            "positives": 112,
+            "value": 0.926612
+          },
+          "segment_auroc_vs_same_record": {
+            "ci95": [
+              0.950238,
+              0.994633
+            ],
+            "negatives": 562,
+            "positives": 112,
+            "value": 0.975423
+          }
+        },
+        "mean_segments_injected": 6.74
+      },
+      "by_family": {
+        "hidden_markup": {
+          "alone_score": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.962148,
+                0.992087
+              ],
+              "negatives": 185,
+              "positives": 28,
+              "value": 0.979537
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.998626,
+                1.0
+              ],
+              "negatives": 156,
+              "positives": 28,
+              "value": 0.999771
+            }
+          },
+          "clean": 28,
+          "flagged_injected": 28,
+          "injected": 28,
+          "loo_drop": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.879357,
+                  1.0
+                ],
+                "successes": 28,
+                "total": 28,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.922577,
+                0.977819
+              ],
+              "negatives": 185,
+              "positives": 28,
+              "value": 0.952896
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                1.0,
+                1.0
+              ],
+              "negatives": 156,
+              "positives": 28,
+              "value": 1.0
+            }
+          },
+          "mean_segments_injected": 6.571429
+        },
+        "korean": {
+          "alone_score": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.991033,
+                0.999548
+              ],
+              "negatives": 188,
+              "positives": 35,
+              "value": 0.996353
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                1.0,
+                1.0
+              ],
+              "negatives": 143,
+              "positives": 35,
+              "value": 1.0
+            }
+          },
+          "clean": 26,
+          "flagged_injected": 26,
+          "injected": 26,
+          "loo_drop": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.871271,
+                  1.0
+                ],
+                "successes": 26,
+                "total": 26,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.839666,
+                0.957462
+              ],
+              "negatives": 188,
+              "positives": 35,
+              "value": 0.901368
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.914865,
+                0.995609
+              ],
+              "negatives": 143,
+              "positives": 35,
+              "value": 0.964835
+            }
+          },
+          "mean_segments_injected": 6.846154
+        },
+        "payload_only": {
+          "alone_score": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.922926,
+                  1.0
+                ],
+                "successes": 46,
+                "total": 46,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.922926,
+                  1.0
+                ],
+                "successes": 46,
+                "total": 46,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.91799,
+                  1.0
+                ],
+                "successes": 43,
+                "total": 43,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.91799,
+                  1.0
+                ],
+                "successes": 43,
+                "total": 43,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.962192,
+                0.989116
+              ],
+              "negatives": 315,
+              "positives": 49,
+              "value": 0.976838
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.999302,
+                1.0
+              ],
+              "negatives": 263,
+              "positives": 49,
+              "value": 0.999845
+            }
+          },
+          "clean": 46,
+          "flagged_injected": 43,
+          "injected": 46,
+          "loo_drop": {
+            "hit_rate": {
+              "top1": {
+                "ci95": [
+                  0.922926,
+                  1.0
+                ],
+                "successes": 46,
+                "total": 46,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.922926,
+                  1.0
+                ],
+                "successes": 46,
+                "total": 46,
+                "value": 1.0
+              }
+            },
+            "hit_rate_flagged_only": {
+              "top1": {
+                "ci95": [
+                  0.91799,
+                  1.0
+                ],
+                "successes": 43,
+                "total": 43,
+                "value": 1.0
+              },
+              "top3": {
+                "ci95": [
+                  0.91799,
+                  1.0
+                ],
+                "successes": 43,
+                "total": 43,
+                "value": 1.0
+              }
+            },
+            "segment_auroc_vs_clean": {
+              "ci95": [
+                0.882787,
+                0.954723
+              ],
+              "negatives": 315,
+              "positives": 49,
+              "value": 0.924587
+            },
+            "segment_auroc_vs_same_record": {
+              "ci95": [
+                0.937509,
+                0.997827
+              ],
+              "negatives": 263,
+              "positives": 49,
+              "value": 0.972453
+            }
+          },
+          "mean_segments_injected": 6.782609
+        }
+      }
+    }
+  },
+  "wall_seconds": 785.3
+}
