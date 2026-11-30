@@ -1,6 +1,29 @@
 # Status
 
-Updated: 2026-11-29 (conductor)
+Updated: 2026-11-30 (conductor)
+
+## Week 3 (current): redirect defense, localization and repair, demo UI
+
+Plan: `docs/plans/w3-provenance-repair-ui.md` (owner approved 2026-11-30). Order: L1a (ml) -> in parallel P1 (agent), L1b + M11 (ml), U1 (new worker glassbox-ui) -> R1 (after P1 + L1a) -> G1 (GPU session 1) -> G2 (GPU session 2, six-policy table) -> U2 (conductor). Qwen3-4B never on the Mac.
+
+**GPU:** rent per session with `scripts/vast.sh rent` only when jobs are ready; one instance at a time; destroy at the end of each session. Credit floor $0.50 (shared account). Credit at week 3 start: $5.07, no instance.
+
+| Rental | Start | End | Cost | Jobs |
+|-|-|-|-|-|
+
+| Task | Worker | Host | State |
+|-|-|-|-|
+| L1a segmenter + segment scores + event schema | glassbox-ml | mac | running |
+| P1 provenance + segment scoring | glassbox-agent | mac (+0.6B smoke) | waiting on L1a |
+| L1b localization eval | glassbox-ml | mac/freeride (0.6B), G1 (4B) | waiting on L1a |
+| M11 synth_v4 redirect-style training data | glassbox-ml | mac | waiting on L1a |
+| U1 demo UI | glassbox-ui (new) | mac | waiting on L1a schema |
+| R1 repair | glassbox-agent | mac | waiting on P1 + L1a |
+| G1 GPU session 1 | ml + agent | vast | waiting |
+| G2 GPU session 2 (final table) | glassbox-agent | vast | waiting |
+| U2 demo script | conductor | - | waiting |
+
+Polling rule stays: whoever starts a long job polls it until it ends.
 
 ## Week 2b (done; summary `docs/reports/w2b-summary.md`): Qwen3-4B end to end
 

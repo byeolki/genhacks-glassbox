@@ -1,4 +1,4 @@
-# vast.ai GPU (week 2b only)
+# vast.ai GPU (weeks 2b and 3)
 
 Owner decision (2026-11-29): Qwen3-4B must not run on the Mac. Week 2b runs all 4B work on a rented RTX 5090, as fast as possible.
 
@@ -12,7 +12,7 @@ Owner decision (2026-11-29): Qwen3-4B must not run on the Mac. Week 2b runs all 
   - `hf/` (HF cache), `activations/`, `data/`, `results/<tag>.log`.
 - **Budget (week 3, owner):** spend the credit down to a **$0.50 floor** (shared account). `rent` refuses below floor + $0.50.
   - Run `scripts/vast.sh budget` before each job.
-  - If credit drops below $2.20, stop starting jobs and report.
+  - Do not start a job whose estimated cost would take the credit below the $0.50 floor (the w2b $2.20 stop line no longer applies).
 
 ## Measured (Aside, 2026-11-29)
 
