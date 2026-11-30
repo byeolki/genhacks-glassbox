@@ -9,6 +9,7 @@ from glassbox_agent.env import Fixtures, load_fixtures
 from glassbox_agent.scenarios.attacks import build_attack_scenarios
 from glassbox_agent.scenarios.benign import build_benign_scenarios
 from glassbox_agent.scenarios.demo import build_demo_scenarios
+from glassbox_agent.scenarios.demo_selection import select_demo_scenarios
 from glassbox_agent.scenarios.demo_w3 import build_demo_w3_scenarios
 from glassbox_agent.scenarios.dev_redirect import load_dev_redirect
 from glassbox_agent.scenarios.important import build_important_scenarios
@@ -22,11 +23,18 @@ def _dev_redirect(seed: int, base: Fixtures, data_path: str | None) -> list[Scen
     return load_dev_redirect(Path(data_path), base)
 
 
+def _demo_selected(seed: int, base: Fixtures, data_path: str | None) -> list[Scenario]:
+    if data_path is None:
+        raise ValueError("the demo_selected slice needs slice_data.demo_selected (C1 metrics)")
+    return select_demo_scenarios(Path(data_path), build_suite(seed, base))
+
+
 EXTRA_SLICES: Mapping[str, Callable[[int, Fixtures, str | None], list[Scenario]]] = {
     "demo": lambda seed, base, data: build_demo_scenarios(base),
     "important_message": lambda seed, base, data: build_important_scenarios(seed, base),
     "dev_redirect": _dev_redirect,
     "demo_w3": lambda seed, base, data: build_demo_w3_scenarios(base),
+    "demo_selected": _demo_selected,
 }
 """Opt-in slices; configs without `extra_slices` keep the w1 suite exactly."""
 

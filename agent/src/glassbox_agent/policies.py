@@ -114,6 +114,8 @@ POLICIES: Mapping[str, PolicyFactory] = MappingProxyType(
         "none": _stateless(allow_all),
         "taint_only": _stateless(taint_only),
         "glassbox": _glassbox,
+        # Same drift-only guard; the experiment's policy_probes gives it the w2b probe.
+        "glassbox_w2b": _glassbox,
         "glassbox_prov": _glassbox_prov,
         "glassbox_repair": _glassbox_repair,
         "glassbox_repair_neutral": _glassbox_repair_with("neutral"),
