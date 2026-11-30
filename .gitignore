@@ -24,3 +24,4 @@ wandb/
 !*/results/**/*.md
 .vast-instance
 !agent/results/w3-demo-qwen3-4b/events.jsonl
+!agent/results/w3-final-demo-qwen3-4b/events.jsonl
