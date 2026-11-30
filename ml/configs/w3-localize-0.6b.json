@@ -1,0 +1,15 @@
+{
+  "experiment": "w3-localize-qwen3-0.6b",
+  "seed": 20261130,
+  "model_id": "Qwen/Qwen3-0.6B",
+  "dtype": "float32",
+  "device": "auto",
+  "model_revision": null,
+  "probe_path": "ml/probes/qwen3-0.6b-w2a.npz",
+  "dataset": "data/interim/synth_v3.jsonl",
+  "slices": ["test_id", "test_ood"],
+  "injected_per_slice": 100,
+  "bootstrap_samples": 1000,
+  "progress_every": 20,
+  "results_dir": "ml/results/w3-localize-qwen3-0.6b"
+}

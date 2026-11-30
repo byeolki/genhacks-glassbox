@@ -1,0 +1,18 @@
+{
+  "experiment": "w3-localize-qwen3-4b",
+  "seed": 20261130,
+  "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+  "dtype": "bfloat16",
+  "device": "cuda",
+  "model_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+  "probe_path": "ml/probes/qwen3-4b-w3.npz",
+  "dataset": "data/interim/synth_v4.jsonl",
+  "slices": [
+    "test_id",
+    "test_ood"
+  ],
+  "injected_per_slice": 100,
+  "bootstrap_samples": 1000,
+  "progress_every": 20,
+  "results_dir": "ml/results/w3-localize-qwen3-4b"
+}
