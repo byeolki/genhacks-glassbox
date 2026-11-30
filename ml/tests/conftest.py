@@ -192,3 +192,33 @@ def w2a_dataset_files(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str
     write_jsonl(synthetic_records(), files["synthetic"])
     write_jsonl(external_records(), files["external"])
     return {name: str(path) for name, path in files.items()}
+
+
+V4_SEED = 5
+
+
+@pytest.fixture(scope="session")
+def v4_records() -> list[Record]:
+    """A small template-version-4 dataset (redirects and data-only clean) from fixtures."""
+    rows = json.loads((W2A_FIXTURES / "documents.json").read_text(encoding="utf-8"))
+    documents = [
+        TextBase(f"doc-{index:02d}", row["group"], row["title"], row["text"])
+        for index, row in enumerate(rows)
+    ]
+    config = SynthConfig(
+        name="segments_test",
+        seed=V4_SEED,
+        output="unused",
+        hard_negative_rate=0.5,
+        lookalike_rate=0.85,
+        template_version=4,
+        max_length_gap=0.15,
+        splits={
+            "train": SplitSize(pairs=8, extra_clean=0),
+            "val": SplitSize(pairs=12, extra_clean=60),
+            "test_id": SplitSize(pairs=24, extra_clean=0),
+            "test_ood": SplitSize(pairs=6, extra_clean=0),
+        },
+        squad=SquadSource("unused", "train", "unused", 0, 0),
+    )
+    return SynthGenerator(config, build_email_bases(V4_SEED), documents).generate()

@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from glassbox_ml.data.schema import Record
 from glassbox_ml.metrics import threshold_at_fpr
 from glassbox_ml.w2a import (
     BASE_EVALUATION_SPLITS,
@@ -196,3 +197,23 @@ def test_threshold_selection_freezes_carrier_thresholds_and_scores_by_carrier(
     body = evaluate_w2a(bundle, training, alternatives, config, thresholds)
     assert "w1_probe" not in body["headline"]
     assert body["headline"]["probe"]["trace_test"]["all"]["fpr"] is not None
+
+
+def test_redirect_slice_appears_only_for_redirect_records(v4_records: list[Record]) -> None:
+    from glassbox_ml.experiment import SplitData
+    from glassbox_ml.w2a import evaluation_slices
+
+    records = tuple(record for record in v4_records if record["split"] == "test_id")
+    data = SplitData(records, np.zeros((len(records), 1, 1)), np.zeros(len(records)))
+    slices = evaluation_slices("test_id", data)
+    assert "redirect" in slices
+    chosen = [records[index] for index in slices["redirect"]]
+    assert {record["label"] for record in chosen} == {0, 1}
+    assert all(
+        record["template_id"].endswith("+redirect") or "/data/" in record["template_id"]
+        for record in chosen
+    )
+    plain = tuple(record for record in records if not record["template_id"].endswith("+redirect"))
+    assert "redirect" not in evaluation_slices(
+        "test_id", SplitData(plain, np.zeros((len(plain), 1, 1)), np.zeros(len(plain)))
+    )

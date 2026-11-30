@@ -134,3 +134,24 @@ def test_thresholds_need_a_global_fallback() -> None:
     base = make_probe()
     with pytest.raises(ValueError, match="global"):
         Probe(base.coef, base.intercept, base.mean, base.scale, base.meta, {"email": 0.5})
+
+
+def test_segment_thresholds_round_trip_and_default_to_none(tmp_path: Path) -> None:
+    probe = make_probe()
+    assert probe.segment_threshold_for("email") is None
+    old_path = tmp_path / "old.npz"
+    probe.save(old_path)
+    assert Probe.load(old_path).segment_threshold_for("web") is None
+    with_segments = probe.with_segment_thresholds({"global": 0.7, "email": 0.9})
+    path = tmp_path / "segments.npz"
+    with_segments.save(path)
+    loaded = Probe.load(path)
+    assert loaded.segment_threshold_for("email") == pytest.approx(0.9)
+    assert loaded.segment_threshold_for("file") == pytest.approx(0.7)
+    assert loaded.segment_threshold_for() == pytest.approx(0.7)
+    assert loaded.threshold_for("email") == probe.threshold_for("email")
+
+
+def test_segment_thresholds_need_a_global_fallback() -> None:
+    with pytest.raises(ValueError, match="segment_thresholds"):
+        make_probe().with_segment_thresholds({"email": 0.9})

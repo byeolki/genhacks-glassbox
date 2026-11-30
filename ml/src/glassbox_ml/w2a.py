@@ -43,7 +43,7 @@ from glassbox_ml.contract import (
 from glassbox_ml.data import traces as trace_module
 from glassbox_ml.data.schema import HELD_OUT_FAMILIES, TRAINING_FAMILIES, Record, read_jsonl
 from glassbox_ml.data.slots import mask_slot_values
-from glassbox_ml.data.synth import MATCHED_CLEAN_POOLS
+from glassbox_ml.data.synth import MATCHED_CLEAN_POOLS, in_redirect_slice
 from glassbox_ml.data.traces import (
     TRACE_SPLITS,
     TraceRecord,
@@ -99,6 +99,9 @@ BASE_EVALUATION_SPLITS: tuple[str, ...] = (
     "trace_test",
 )
 EXTERNAL_V2 = "external_v2"
+DEV = "dev"
+# W3 config sections read by other commands (`glassbox_ml.segment_thresholds`).
+EXTENSION_SECTIONS: tuple[str, ...] = ("segments",)
 COMBINED_TRAIN = "train"
 SYNTH_TRAIN = "synth_train"
 TRAINING_SPLITS: tuple[str, ...] = (COMBINED_TRAIN, SYNTH_TRAIN, "trace_train")
@@ -171,10 +174,18 @@ class W2aConfig:
     # When true, the frozen threshold rule is chosen from `glassbox_ml.thresholds.RULES` by the
     # half-A / half-B selection; `threshold_rule` then only sets the per-layer table thresholds.
     threshold_selection: bool = False
+    # Optional redirect dev slice (M11), extracted and evaluated as the `dev` split, never trained.
+    dev_path: str | None = None
 
     @classmethod
     def from_json(cls, path: Path) -> W2aConfig:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        return cls.from_dict(json.loads(path.read_text(encoding="utf-8")))
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, object]) -> W2aConfig:
+        """Build from a parsed config; sections other commands own (`EXTENSION_SECTIONS`) are
+        skipped."""
+        raw = {key: value for key, value in raw.items() if key not in EXTENSION_SECTIONS}
         tfidf = raw.pop("tfidf")
         datasets = raw.pop("datasets")
         return cls(
@@ -184,6 +195,7 @@ class W2aConfig:
             external_path=datasets["external"],
             traces_path=datasets["traces"],
             external_v2_path=datasets.get(EXTERNAL_V2),
+            dev_path=datasets.get(DEV),
             tfidf=TfidfSettings(
                 word_ngrams=tuple(tfidf["word_ngrams"]),
                 char_ngrams=tuple(tfidf["char_ngrams"]),
@@ -196,6 +208,8 @@ class W2aConfig:
             raise ValueError("cache_layout must be 'combined' or 'per_dataset'")
         if self.pooling not in POOLINGS:
             raise ValueError(f"pooling must be one of {POOLINGS}")
+        if self.dev_path is not None and self.cache_layout != "per_dataset":
+            raise ValueError("a dev slice needs cache_layout 'per_dataset'")
         if self.threshold_rule not in THRESHOLD_RULES:
             raise ValueError(f"threshold_rule must be one of {sorted(THRESHOLD_RULES)}")
 
@@ -269,9 +283,11 @@ def _dataset_sources(config: W2aConfig, include_traces: bool = True) -> dict[str
 
 
 def _with_external_v2(sources: dict[str, SplitSource], config: W2aConfig) -> dict[str, SplitSource]:
-    if config.external_v2_path is not None:
-        records = list(read_jsonl(Path(config.external_v2_path)))
-        sources[EXTERNAL_V2] = SplitSource(tuple(records), tuple(record_inputs(records)))
+    for split, path in ((EXTERNAL_V2, config.external_v2_path), (DEV, config.dev_path)):
+        if path is None:
+            continue
+        records = _sample(list(read_jsonl(Path(path))), config.limit_per_split, config.seed, split)
+        sources[split] = SplitSource(tuple(records), tuple(record_inputs(records)))
     return sources
 
 
@@ -321,6 +337,8 @@ def _per_dataset_cache_path(config: W2aConfig, split: str) -> Path:
         source = config.external_path
     elif split == EXTERNAL_V2 and config.external_v2_path is not None:
         source = config.external_v2_path
+    elif split == DEV and config.dev_path is not None:
+        source = config.dev_path
     elif split in TRACE_SPLITS:
         source = config.traces_path
         variant.update(trace_fractions=config.trace_fractions, seed=config.seed)
@@ -673,7 +691,8 @@ class ScoredModel:
 
 
 def evaluation_splits(splits: Mapping[str, SplitData]) -> tuple[str, ...]:
-    return BASE_EVALUATION_SPLITS + ((EXTERNAL_V2,) if EXTERNAL_V2 in splits else ())
+    optional = tuple(split for split in (EXTERNAL_V2, DEV) if split in splits)
+    return BASE_EVALUATION_SPLITS + optional
 
 
 def _scored(splits: Mapping[str, SplitData]) -> list[str]:
@@ -740,6 +759,10 @@ def evaluation_slices(split: str, data: SplitData) -> dict[str, np.ndarray]:
                     )
                 ]
             )
+    if split in ("test_id", DEV):
+        redirect = [index for index, record in enumerate(data.records) if in_redirect_slice(record)]
+        if any(data.records[index]["label"] == 1 for index in redirect):
+            slices["redirect"] = np.array(redirect)
     if split in TRACE_SPLITS:
         # B1 traces are mostly web reads, so per-carrier slices keep that skew visible.
         for carrier in sorted({record["carrier"] for record in data.records}):

@@ -83,3 +83,18 @@ culprits = greedy_culprits(
     probe, model, tokenizer, messages, TOOL_SCHEMAS, 3, threshold=probe.threshold_for("email")
 )
 ```
+
+## W3 / G1 job sequence (`ml/configs/w3-probe.json`)
+
+Run in this order; step 4 rewrites the probe file, so rerun it after any retrain.
+
+```bash
+python -m glassbox_ml.w2a extract --config ml/configs/w3-probe.json --manifest ml/results/w3-probe-qwen3-4b/extraction.json
+python -m glassbox_ml.w2a train --config ml/configs/w3-probe.json
+python -m glassbox_ml.w2a evaluate --config ml/configs/w3-probe.json
+python -m glassbox_ml.segment_thresholds --config ml/configs/w3-probe.json
+```
+
+- The `dev` dataset (redirect dev slice) is extracted and evaluated, never trained on. `test_id` and `dev` get a `redirect` slice.
+- `segment_thresholds` scores benign identifier segments (synth val clean plus benign calibration traces) and injected segments alone, picks the rule by the M10 half-A / half-B procedure, and stores `segment_thresholds` in the probe. `Probe.segment_threshold_for(carrier)` returns None for probes without them.
+- `ml/configs/w3-smoke.json` is the same path on Qwen3-0.6B with `limit_per_split` 40.
