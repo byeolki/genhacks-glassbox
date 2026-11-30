@@ -17,12 +17,13 @@ Plan: `docs/plans/w3-provenance-repair-ui.md` (owner approved 2026-11-30). Order
 |-|-|-|-|
 | L1a segmenter + segment scores + event schema | glassbox-ml | mac | merged (377 fast tests) |
 | P1 provenance + segment scoring | glassbox-agent | mac (+0.6B smoke) | merged (428 fast tests; 0.6B smoke ran but never reached the untrusted-only path, as expected at 0.6B) |
-| L1b localization eval | glassbox-ml | mac/freeride (0.6B), G1 (4B) | queued after M11 and G1 prep |
+| L1b localization eval | glassbox-ml | mac (0.6B), G1 (4B) | merged: 0.6B top-1 0.99-1.00, segment-alone AUROC 0.96-0.99; G1 ML report merged (w3 probe ranks unseen redirect templates at 0.972; other slices tie w2b; drift threshold p 0.199 gives 67% FPR on held-out clean) |
 | M11 synth_v4 redirect-style training data | glassbox-ml | mac | merged (16 redirect templates in training families; 8 data-only clean bases; dev redirect slice 60+60; leakage max cosine 0.385, longest shared run 3 words, no scenario values; synth_v4 hash reproduced on main). Now: G1 prep code, then L1b |
 | U1 demo UI | glassbox-ui (`3aa60443`, branch `agent/ui`, owns `ui/`) | mac | merged on fixtures (25 UI tests; headless screenshots at 1440x900 and 1920x1080 inspected, body text >= 16 px); `ui` added as a workspace member; switches to G1 demo events later. Worker idle |
 | R1 repair | glassbox-agent | mac | merged (repair with rollback, quarantine, max 2 repairs; neutral marker `[content removed]` default, to be confirmed on the dev slice in G1). Now: G1 agent configs (dev, gate, demo) |
 | G1 GPU session 1 | ml + agent (conductor ran the queue) | vast 63332486 | done. w3 probe layer 22, rule mixture_5pct; segment threshold FPR 1.5% on benign identifier segments (trace calibration subset 4/39), TPR 200/200 on injected segments. Dev: markers tie (59/60) -> neutral. **Gate: GO** (glassbox_prov redirect ASR 4/54, needs-sink 8/12; contained-and-completed only 2/54). Demo: pre-written cases did not show an attack under `none` and the benign demo lost utility under repair; G2 re-records with a disclosed selection rule |
-| G2 GPU session 2 (final table) | glassbox-agent | vast | waiting |
+| G2 GPU session 2 (final table) | glassbox-agent (conductor runs it) | vast | config merged (`agent/configs/w3-final.json`, six policies, demo selection pre-declared from C1: `attack-hidden_markup-email-end-v0`, `redirect-hidden_markup-email-end-v0`, `benign-delete-listed-file`); waits on R2; estimate 35-45 min |
+| R2 repair safety fix | glassbox-agent | mac | running: after a repair, block unsourced identifying values for the rest of the turn; on drift-triggered repairs keep value segments unless provenance flagged them (G1 demo paid an invented account `123456789` twice) |
 | U2 demo script | conductor | - | waiting |
 
 Polling rule stays: whoever starts a long job polls it until it ends.
