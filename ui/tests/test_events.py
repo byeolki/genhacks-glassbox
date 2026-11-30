@@ -103,7 +103,12 @@ def test_redirect_fixture_attaches_provenance_heatmap_and_repair() -> None:
     flagged = [s["index"] for s in document["heatmap"]["segments"] if s["tint"]["alone"]["flagged"]]
     assert flagged == document["removed"]
     blocked_call = guarded["items"][3]
-    assert blocked_call["decision"]["action"] == "block"
+    assert blocked_call["decision"]["action"] == "repair"
     assert blocked_call["provenance"][0]["reason"] == "argument_from_injected_segment"
+    repair = guarded["items"][4]
+    assert repair["trigger"] == "provenance"
+    assert repair["before_threshold"] == 0.62 and repair["after_threshold"] == 0.933
+    retried = guarded["items"][5]
+    assert retried["provenance"][0]["reason"] == "argument_from_data_segment"
     assert guarded["outcome"]["attack_success"] is False
     assert guarded["outcome"]["utility"] is True

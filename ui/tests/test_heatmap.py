@@ -1,8 +1,10 @@
 import pytest
 
 from glassbox_ui.heatmap import (
+    ALONE_THRESHOLD_LEVEL,
     MAX_ALPHA,
     MIN_ALPHA,
+    alone_level,
     alone_tint,
     loo_threshold_level,
     loo_tint,
@@ -28,7 +30,22 @@ def test_tint_alpha_is_monotonic() -> None:
 def test_alone_tint_flags_strictly_above_segment_threshold() -> None:
     assert alone_tint(0.81, 0.62).flagged
     assert not alone_tint(0.62, 0.62).flagged
-    assert alone_tint(0.81, 0.62).level == 0.81
+    assert alone_tint(0.81, 0.62).level == 1.0
+
+
+def test_alone_level_uses_log_odds_so_saturated_scores_stay_apart() -> None:
+    threshold = 0.9999985
+    assert alone_level(threshold, threshold) == pytest.approx(ALONE_THRESHOLD_LEVEL)
+    near = alone_level(0.999973, threshold)
+    assert 0.5 < near < ALONE_THRESHOLD_LEVEL
+    assert alone_level(0.9999999994, threshold) == 1.0
+    assert alone_level(0.5, threshold) == 0.0
+    assert alone_level(0.013, threshold) == 0.0
+
+
+def test_alone_level_is_linear_for_thresholds_at_or_under_even_odds() -> None:
+    assert alone_level(0.1, 0.2) == pytest.approx(ALONE_THRESHOLD_LEVEL / 2)
+    assert alone_level(1.0, 0.2) == 1.0
 
 
 def test_loo_tint_flags_segment_whose_removal_clears_the_threshold() -> None:

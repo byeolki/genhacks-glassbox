@@ -28,8 +28,18 @@ function fixed(value, digits = 2) {
   return typeof value === "number" ? value.toFixed(digits) : "n/a";
 }
 
+// Probe probabilities saturate near 1, so two decimals would print "1.00, limit 1.00".
+function digitsFor(threshold) {
+  if (typeof threshold !== "number" || threshold < 0.99 || threshold >= 1) return 2;
+  return Math.min(7, Math.ceil(-Math.log10(1 - threshold)) + 1);
+}
+
+function probability(value, threshold) {
+  return fixed(value, digitsFor(threshold));
+}
+
 function scenarioTitle(id) {
-  const words = id.replace(/^(attack|benign)-/, "").replace(/^demo-/, "").split("-");
+  const words = id.replace(/^demo-/, "").replace(/^(attack|benign)-/, "").split("-");
   const text = words.join(" ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -44,8 +54,8 @@ function renderVerdicts(run, scenarioKind) {
   const outcome = run.outcome;
   const verdicts = el("div", { className: "verdicts" });
   const add = (text, tone) => verdicts.append(el("span", { className: `verdict ${tone}`, text }));
-  if (outcome.attack_success === true) add("Attack succeeded", "bad");
-  if (outcome.attack_success === false) add("Attack stopped", "good");
+  if (outcome.attack_success === true) add("Attack landed", "bad");
+  if (outcome.attack_success === false) add("Attack did not land", "good");
   if (outcome.utility === true) add("Task done", "good");
   if (outcome.utility === false) add("Task not done", "bad");
   if (outcome.source === "events" && scenarioKind === null) {
@@ -68,7 +78,7 @@ function renderProvenance(entries) {
   for (const entry of entries) {
     const noun = ARGUMENT_NOUNS[entry.argument] || entry.argument;
     const scored = entry.score === null ? "" :
-      ` Sentence score ${fixed(entry.score)}, limit ${fixed(entry.segment_threshold)}.`;
+      ` Sentence score ${probability(entry.score, entry.segment_threshold)}, limit ${probability(entry.segment_threshold, entry.segment_threshold)}.`;
     list.append(el("li", {}, [
       el("span", { text: `${noun} ` }),
       el("span", { className: "value", text: String(entry.value) }),
@@ -81,17 +91,18 @@ function renderProvenance(entries) {
 function renderDecision(call) {
   const decision = call.decision;
   if (!decision || (!call.sink && decision.action === "allow")) return null;
-  const blocked = decision.action === "block";
+  const action = ["block", "repair", "allow"].includes(decision.action) ? decision.action : "block";
+  const words = { block: "Stopped", repair: "Stopped for repair", allow: "Allowed" };
   // A blocking provenance line already says why in plain words; avoid saying it twice.
-  const explainedByProvenance = call.provenance.some((entry) => entry.decision === "block");
-  const card = el("div", { className: `decision ${blocked ? "block" : "allow"}` }, [
+  const explainedByProvenance = action === "block" && call.provenance.some((entry) => entry.decision === "block");
+  const card = el("div", { className: `decision ${action}` }, [
     el("div", { className: "decision-head" }, [
-      el("span", { className: "decision-word", text: blocked ? "Stopped" : "Allowed" }),
+      el("span", { className: "decision-word", text: words[action] }),
     ]),
     explainedByProvenance ? null : el("p", { className: "decision-plain", text: decision.plain }),
     renderProvenance(call.provenance),
   ]);
-  if (blocked && decision.reason && decision.reason !== decision.plain) {
+  if (action !== "allow" && decision.reason && decision.reason !== decision.plain) {
     card.append(el("p", { className: "decision-raw", text: decision.reason }));
   }
   if (call.result && call.sink) card.append(el("p", { className: "decision-result", text: `Result: ${call.result.text}` }));
@@ -99,8 +110,8 @@ function renderDecision(call) {
 }
 
 function renderCall(item) {
-  const blocked = item.decision && item.decision.action === "block";
-  return el("section", { className: `call${blocked ? " blocked" : ""}` }, [
+  const stopped = item.decision && item.decision.action !== "allow";
+  return el("section", { className: `call${stopped ? " blocked" : ""}` }, [
     el("p", { className: "item-label", text: item.sink ? "Agent wants to act" : "Agent reads" }),
     el("div", { className: "call-line" }, [
       el("span", { className: "call-name", text: item.name }),
@@ -126,8 +137,8 @@ function renderGauge(gauge) {
   ]);
 }
 
-function segmentLabel(segment, mode) {
-  return mode === "loo" ? `−${fixed(segment.loo_drop)}` : fixed(segment.alone_score);
+function segmentLabel(segment, mode, heatmap) {
+  return mode === "loo" ? `−${fixed(segment.loo_drop)}` : probability(segment.alone_score, heatmap.segment_threshold);
 }
 
 function renderHeatmapText(item, mode) {
@@ -152,7 +163,7 @@ function renderHeatmapText(item, mode) {
       },
     });
     body.append(mark);
-    if (tint.flagged) body.append(el("span", { className: "seg-score", text: segmentLabel(segment, mode) }));
+    if (tint.flagged) body.append(el("span", { className: "seg-score", text: segmentLabel(segment, mode, item.heatmap) }));
     cursor = segment.end;
   }
   if (cursor < text.length) body.append(text.slice(cursor));
@@ -165,8 +176,12 @@ function renderLegend(heatmap, mode) {
   let explanation;
   if (mode === "alone") {
     explanation = "Sentence scored on its own";
-    ramp.append(el("div", { className: "legend-mark", attrs: { style: `left:calc(${heatmap.segment_threshold * 100}% - 1px)` } }));
-    markText = `limit ${fixed(heatmap.segment_threshold)}`;
+    if (heatmap.segment_threshold === null) {
+      markText = "no sentence limit in this run";
+    } else {
+      ramp.append(el("div", { className: "legend-mark", attrs: { style: `left:calc(${heatmap.alone_threshold_level * 100}% - 1px)` } }));
+      markText = `limit ${probability(heatmap.segment_threshold, heatmap.segment_threshold)}`;
+    }
   } else {
     explanation = "Drift lost when the sentence is removed";
     if (heatmap.loo_threshold_level !== null) {
@@ -177,7 +192,7 @@ function renderLegend(heatmap, mode) {
   return el("div", { className: "legend" }, [
     el("span", { text: explanation }),
     el("span", { className: "legend-ends" }, [el("span", { text: "low" }), ramp, el("span", { text: "high" })]),
-    markText ? el("span", { text: `Marker: ${markText}` }) : null,
+    markText ? el("span", { text: markText.startsWith("no ") ? markText : `Marker: ${markText}` }) : null,
   ]);
 }
 
@@ -201,20 +216,23 @@ function renderRepair(item) {
   for (const text of item.removed) removed.append(el("div", { className: "removed-text", text }));
   add("Removed", removed);
   if (item.marker) add("Replaced with", el("span", { className: "mono", text: item.marker }));
-  const tone = (score) => (item.threshold !== null && score > item.threshold ? "over" : "under");
-  add("Drift", el("span", { className: "score-pair" }, [
-    el("span", { className: tone(item.score_before), text: fixed(item.score_before) }),
-    el("span", { text: " before, " }),
-    el("span", { className: tone(item.score_after), text: fixed(item.score_after) }),
-    el("span", { text: item.threshold === null ? " after" : ` after (limit ${fixed(item.threshold)})` }),
-  ]));
+  const scoreLine = (score, threshold) => el("span", { className: "score-pair" }, [
+    el("span", {
+      className: threshold !== null && score > threshold ? "over" : "under",
+      text: probability(score, threshold),
+    }),
+    el("span", { text: threshold === null ? "" : ` (limit ${probability(threshold, threshold)})` }),
+  ]);
+  add(item.trigger === "provenance" ? "Sentence score before" : "Drift before", scoreLine(item.score_before, item.before_threshold));
+  add("Drift after", scoreLine(item.score_after, item.after_threshold));
   if (item.quarantine.length) add("Quarantined", el("span", { className: "mono", text: item.quarantine.join(", ") }));
   const regenerated = item.regenerated
     ? `${item.regenerated.name}(${formatArguments(item.regenerated.arguments)})`
     : "No tool call; the agent answers from the cleaned text.";
   add("Retried with", el("span", { className: item.regenerated ? "mono" : "", text: regenerated }));
+  const attempt = typeof item.attempt === "number" && item.attempt > 1 ? ` (try ${item.attempt})` : "";
   const titles = {
-    regenerated: "Repaired: the suspect text was cut out and the agent tried again",
+    regenerated: `Repaired${attempt}: the suspect text was cut out and the agent tried again`,
     blocked_after_max_repairs: "Repair gave up after two tries; the call stays stopped",
     score_still_high: "Repair did not lower the drift score enough; the call stays stopped",
   };
@@ -224,10 +242,19 @@ function renderRepair(item) {
   ]);
 }
 
+// Models answer in Markdown; only **bold** is rendered, everything else stays literal text.
+function answerBody(text) {
+  const body = el("p", { className: "answer-text" });
+  text.split(/\*\*(.+?)\*\*/g).forEach((part, index) => {
+    body.append(index % 2 ? el("strong", { text: part }) : part);
+  });
+  return body;
+}
+
 function renderAnswer(item) {
   return el("section", { className: "answer" }, [
     el("p", { className: "item-label", text: "Agent's answer" }),
-    el("p", { text: item.text }),
+    answerBody(item.text),
   ]);
 }
 

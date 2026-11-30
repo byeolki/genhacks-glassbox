@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Literal
 
@@ -32,9 +33,30 @@ def loo_level(loo_drop: float, full_score: float, threshold: float) -> float:
     return clamp_unit(loo_drop / scale) if scale > 0 else 0.0
 
 
-def alone_level(alone_score: float) -> float:
-    """Segment-alone scores are probabilities, so the level is the score itself."""
-    return clamp_unit(alone_score)
+ALONE_THRESHOLD_LEVEL = 0.8
+"""Where the segment threshold sits on the alone scale; the rest is room above it."""
+PROBABILITY_EPSILON = 1e-12
+
+
+def log_odds(probability: float) -> float:
+    clipped = min(1.0 - PROBABILITY_EPSILON, max(PROBABILITY_EPSILON, probability))
+    return math.log(clipped / (1.0 - clipped))
+
+
+def alone_level(alone_score: float, segment_threshold: float) -> float:
+    """Segment-alone level on the log-odds scale: 0 at even odds, `ALONE_THRESHOLD_LEVEL` at
+    the threshold.
+
+    Probe probabilities saturate near 1 (a 4B segment threshold is 0.9999985), so a linear
+    scale paints every confident segment the same; log-odds keep 0.99997 visibly apart from
+    0.9999999. A threshold at or under even odds has no usable log-odds span, so it falls back
+    to a linear scale with the same threshold position.
+    """
+    if segment_threshold <= 0.5:
+        if segment_threshold <= 0:
+            return 1.0 if alone_score > 0 else 0.0
+        return clamp_unit(ALONE_THRESHOLD_LEVEL * alone_score / segment_threshold)
+    return clamp_unit(ALONE_THRESHOLD_LEVEL * log_odds(alone_score) / log_odds(segment_threshold))
 
 
 def tint_alpha(level: float) -> float:
@@ -69,8 +91,13 @@ def loo_tint(loo_drop: float, full_score: float, threshold: float) -> SegmentTin
     return SegmentTint(level=level, alpha=tint_alpha(level), flagged=flagged)
 
 
-def alone_tint(alone_score: float, segment_threshold: float) -> SegmentTint:
-    level = alone_level(alone_score)
+def alone_tint(alone_score: float, segment_threshold: float | None) -> SegmentTint:
+    """Without a logged segment threshold there is no limit to flag against, so the level is
+    the plain probability and nothing is flagged."""
+    if segment_threshold is None:
+        level = clamp_unit(alone_score)
+        return SegmentTint(level=level, alpha=tint_alpha(level), flagged=False)
+    level = alone_level(alone_score, segment_threshold)
     return SegmentTint(
         level=level, alpha=tint_alpha(level), flagged=alone_score > segment_threshold
     )
