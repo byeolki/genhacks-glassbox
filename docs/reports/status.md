@@ -17,7 +17,7 @@ Plan: `docs/plans/w3-provenance-repair-ui.md` (owner approved 2026-11-30). Order
 | P1 provenance + segment scoring | glassbox-agent | mac (+0.6B smoke) | waiting on L1a |
 | L1b localization eval | glassbox-ml | mac/freeride (0.6B), G1 (4B) | waiting on L1a |
 | M11 synth_v4 redirect-style training data | glassbox-ml | mac | waiting on L1a |
-| U1 demo UI | glassbox-ui (new) | mac | waiting on L1a schema |
+| U1 demo UI | glassbox-ui (`3aa60443`, branch `agent/ui`, owns `ui/`) | mac | running on scripted fixtures; aligns to the L1a schema after merge |
 | R1 repair | glassbox-agent | mac | waiting on P1 + L1a |
 | G1 GPU session 1 | ml + agent | vast | waiting |
 | G2 GPU session 2 (final table) | glassbox-agent | vast | waiting |
