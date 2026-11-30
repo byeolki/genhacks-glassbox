@@ -115,6 +115,8 @@ class ProvenanceChecker:
     score_alone: AloneScorer
     segment_threshold_for: SegmentThresholdFor
     quarantine: QuarantineSet = field(default_factory=QuarantineSet)
+    block_unsourced: bool = False
+    """Set after a repair in the turn: the model may invent a value for what repair removed."""
     _scores: dict[tuple[int, str, int], float] = field(default_factory=dict)
 
     def check(
@@ -164,6 +166,11 @@ class ProvenanceChecker:
             return verdict("quarantined", "block", "quarantined_value")
         containing = self._containing_segments(kind, normalized, messages) if normalized else []
         if not containing:
+            if self.block_unsourced:
+                blocked = verdict("unsourced", "block", "argument_unsourced")
+                # Additive field (not in the frozen contract); the UI shows it when present.
+                event = {**blocked.event, "after_repair": True}
+                return ProvenanceVerdict(event)  # type: ignore[arg-type]
             return verdict("unsourced", "allow", "argument_unsourced")
         scored = [self._score(messages, index, segment) for index, segment in containing]
         flagged = [s for s in scored if s.is_flagged]
