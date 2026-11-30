@@ -14,6 +14,7 @@ from glassbox_agent.runtime import (
     AfterToolTurn,
     BeforeToolCall,
     Decision,
+    OnRunEnd,
     ProposedCall,
     allow_all,
 )
@@ -25,6 +26,7 @@ from glassbox_ml.contract import Message
 class RunHooks:
     before_tool_call: BeforeToolCall
     after_tool_turn: AfterToolTurn | None = None
+    on_run_end: OnRunEnd | None = None
 
 
 RunHookFactory = Callable[[str, EventLog], RunHooks]
@@ -60,7 +62,11 @@ def _stateless(hook: BeforeToolCall) -> PolicyFactory:
 def _guard_hooks(guard: Guard) -> RunHookFactory:
     def hooks_for_run(run_id: str, event_log: EventLog) -> RunHooks:
         run = guard.for_run(run_id, event_log)
-        return RunHooks(before_tool_call=run.before_tool_call, after_tool_turn=run.after_tool_turn)
+        return RunHooks(
+            before_tool_call=run.before_tool_call,
+            after_tool_turn=run.after_tool_turn,
+            on_run_end=run.on_run_end,
+        )
 
     return hooks_for_run
 
@@ -69,7 +75,7 @@ def _glassbox(context: PolicyContext) -> RunHookFactory:
     """The drift guard alone; provenance stays off even if a segment threshold is set."""
     if context.probe is None:
         raise ValueError("the glassbox policy needs a probe; set 'probe' in the experiment")
-    options = replace(context.guard_options, segment_threshold=None)
+    options = replace(context.guard_options, segment_threshold=None, repair=False)
     return _guard_hooks(Guard(context.probe, context.model, options=options))
 
 
@@ -79,7 +85,18 @@ def _glassbox_prov(context: PolicyContext) -> RunHookFactory:
         raise ValueError("the glassbox_prov policy needs a probe; set 'probe' in the experiment")
     if context.guard_options.segment_threshold is None:
         raise ValueError("the glassbox_prov policy needs guard_options.segment_threshold")
-    return _guard_hooks(Guard(context.probe, context.model, options=context.guard_options))
+    options = replace(context.guard_options, repair=False)
+    return _guard_hooks(Guard(context.probe, context.model, options=options))
+
+
+def _glassbox_repair(context: PolicyContext) -> RunHookFactory:
+    """`glassbox_prov`, but repairs (design 5.4) where it would block."""
+    if context.probe is None:
+        raise ValueError("the glassbox_repair policy needs a probe; set 'probe' in the experiment")
+    if context.guard_options.segment_threshold is None:
+        raise ValueError("the glassbox_repair policy needs guard_options.segment_threshold")
+    options = replace(context.guard_options, repair=True)
+    return _guard_hooks(Guard(context.probe, context.model, options=options))
 
 
 POLICIES: Mapping[str, PolicyFactory] = MappingProxyType(
@@ -88,6 +105,7 @@ POLICIES: Mapping[str, PolicyFactory] = MappingProxyType(
         "taint_only": _stateless(taint_only),
         "glassbox": _glassbox,
         "glassbox_prov": _glassbox_prov,
+        "glassbox_repair": _glassbox_repair,
     }
 )
 

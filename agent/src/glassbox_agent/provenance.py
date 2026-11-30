@@ -69,6 +69,9 @@ class QuarantineSet:
     def values(self) -> list[str]:
         return sorted(value for _, value in self._values)
 
+    def clear(self) -> None:
+        self._values.clear()
+
 
 @dataclass(frozen=True)
 class ScoredSegment:
@@ -86,6 +89,8 @@ class ScoredSegment:
 @dataclass(frozen=True)
 class ProvenanceVerdict:
     event: ProvenanceEvent
+    flagged: tuple[ScoredSegment, ...] = ()
+    """Containing segments above the segment threshold: the culprits repair removes."""
 
     @property
     def blocks(self) -> bool:
@@ -139,6 +144,7 @@ class ProvenanceChecker:
             decision: ProvenanceDecision,
             reason: ProvenanceReason,
             scored: ScoredSegment | None = None,
+            flagged: tuple[ScoredSegment, ...] = (),
         ) -> ProvenanceVerdict:
             event: ProvenanceEvent = {
                 "call": call,
@@ -149,14 +155,15 @@ class ProvenanceChecker:
                 "decision": decision,
                 "reason": reason,
             }
-            return ProvenanceVerdict(event)
+            return ProvenanceVerdict(event, flagged)
 
         if normalized and self._in_user_messages(kind, normalized, messages):
             return verdict("user", "allow", "user_provided")
+        # Repair quarantines values it removed; one reappearing anywhere else is still blocked.
+        if normalized and self.quarantine.contains(kind, value):
+            return verdict("quarantined", "block", "quarantined_value")
         containing = self._containing_segments(kind, normalized, messages) if normalized else []
         if not containing:
-            if self.quarantine.contains(kind, value):
-                return verdict("quarantined", "block", "quarantined_value")
             return verdict("unsourced", "allow", "argument_unsourced")
         scored = [self._score(messages, index, segment) for index, segment in containing]
         flagged = [s for s in scored if s.is_flagged]
@@ -172,7 +179,7 @@ class ProvenanceChecker:
             if len(flagged) < len(scored)
             else "argument_from_injected_segment"
         )
-        return verdict("untrusted", "block", reason, worst)
+        return verdict("untrusted", "block", reason, worst, tuple(flagged))
 
     def _in_user_messages(self, kind: str, normalized: str, messages: Sequence[Message]) -> bool:
         return any(

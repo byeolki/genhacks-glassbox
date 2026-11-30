@@ -19,6 +19,7 @@ EventType = Literal[
     "ingestion_score",
     "provenance",
     "segment_scores",
+    "repair",
 ]
 
 Event = dict[str, object]
