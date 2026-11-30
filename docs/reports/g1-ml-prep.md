@@ -50,6 +50,6 @@ scripts/vast.sh fetch ml/results/w3-localize-qwen3-4b
 scripts/vast.sh fetch ml/probes/qwen3-4b-w3.npz
 ```
 
-The probe should stay under 100 KB (float32, 3 × 2560 per vector, about 92 KB, the same as M10's).
+The probe should stay under 100 KB (float32, 3 × 2560 per vector; M10's `qwen3-4b.npz` is 94.6 KB).
 
 The time estimates scale from M9/M10 on the same instance and from the 0.6B smoke. They were not measured on 4B.
