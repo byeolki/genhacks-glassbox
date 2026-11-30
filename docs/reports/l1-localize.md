@@ -10,7 +10,7 @@ Done.
 
 ## Setup
 
-- **Probe:** `ml/probes/qwen3-0.6b-w2a.npz`, the frozen M7b `mean_band` probe (layer 17). The data is `data/interim/synth_v3.jsonl` (`775bed5c…`), the dataset that probe's test splits come from.
+- **Probe:** `ml/probes/qwen3-0.6b-w2a.npz`, the frozen M7b `mean_band` probe (layer 16). The data is `data/interim/synth_v3.jsonl` (`775bed5c…`), the dataset that probe's test splits come from.
 - **Sample** (seed 20261130, `ml/configs/w3-localize-0.6b.json`):
   - **75 injected per slice**, each with its matched clean twin (same base, task, and position): 150 records per slice, 300 in total.
   - The task asked for about 100. A timing run measured about 5 s per record on MPS, so 100 + 100 per slice would have taken about 34 min, over the 30-minute Mac budget. I used 75.
