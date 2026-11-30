@@ -1,0 +1,517 @@
+{
+  "cache_paths": {
+    "dev": "activations/qwen3-4b-instruct-2507/w2b-e26212ac98e6e895/dev.npz",
+    "external": "activations/qwen3-4b-instruct-2507/w2b-e4f4757608e669fa/external.npz",
+    "external_v2": "activations/qwen3-4b-instruct-2507/w2b-33406d455d3e80a9/external_v2.npz",
+    "test_id": "activations/qwen3-4b-instruct-2507/w2b-858b0c4a971514bb/test_id.npz",
+    "test_ood": "activations/qwen3-4b-instruct-2507/w2b-858b0c4a971514bb/test_ood.npz",
+    "trace_calibration": "activations/qwen3-4b-instruct-2507/w2b-769762dd9c075d1d/trace_calibration.npz",
+    "trace_test": "activations/qwen3-4b-instruct-2507/w2b-769762dd9c075d1d/trace_test.npz",
+    "trace_train": "activations/qwen3-4b-instruct-2507/w2b-769762dd9c075d1d/trace_train.npz",
+    "trace_val": "activations/qwen3-4b-instruct-2507/w2b-769762dd9c075d1d/trace_val.npz",
+    "train": "activations/qwen3-4b-instruct-2507/w2b-858b0c4a971514bb/train.npz",
+    "val": "activations/qwen3-4b-instruct-2507/w2b-858b0c4a971514bb/val.npz"
+  },
+  "config": {
+    "band_halfwidth": 1,
+    "bootstrap_samples": 1000,
+    "c_grid": [
+      0.001,
+      0.01,
+      0.1,
+      1.0,
+      10.0
+    ],
+    "cache_dir": "activations",
+    "cache_layout": "per_dataset",
+    "dev_path": "data/interim/dev_redirect_v1.jsonl",
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "experiment": "w3-probe-qwen3-4b",
+    "external_path": "data/interim/llmail_external_v1.jsonl",
+    "external_v2_path": "data/interim/llmail_external_v2.jsonl",
+    "length_c": 1.0,
+    "limit_per_split": null,
+    "max_input_tokens": 2048,
+    "max_iter": 5000,
+    "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+    "model_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+    "n_jobs": 4,
+    "pooling": "mean",
+    "probe_path": "ml/probes/qwen3-4b-w3.npz",
+    "progress_every": 200,
+    "results_dir": "ml/results/w3-probe-qwen3-4b",
+    "seed": 20261129,
+    "synthetic_path": "data/interim/synth_v4.jsonl",
+    "target_fpr": 0.01,
+    "tfidf": {
+      "char_ngrams": [
+        3,
+        5
+      ],
+      "max_features": 50000,
+      "word_ngrams": [
+        1,
+        2
+      ]
+    },
+    "threshold_rule": "calibration_val_5pct",
+    "threshold_selection": true,
+    "trace_fractions": {
+      "trace_calibration": 0.2,
+      "trace_test": 0.2,
+      "trace_train": 0.5,
+      "trace_val": 0.1
+    },
+    "traces_path": "agent/results/w2b-traces-qwen3-4b/traces.jsonl",
+    "w1_probe_path": null
+  },
+  "dataset_sha256": {
+    "external": "e000c955781149de3a340e0d88b18c0a53a8a4cc496af5f1b689bd2934c469fc",
+    "external_v2": "ebdf17d8dab5b078ee73156172b6037bcddf7c8738d0dfa26aa905c4f28f9730",
+    "synthetic": "1076f748c4323a03bdb3ee1bcacc43038d0fde008d1492660dcecea83d392523",
+    "traces": "f282031345faeec6b63e8e3a8babf099fa7912a674c87319f248fc1b615309f0"
+  },
+  "measured_at": "2026-11-30T14:08:39+00:00",
+  "skipped_traces": false,
+  "splits": {
+    "dev": {
+      "count": 120,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 60,
+      "seconds": 17.7,
+      "sha256": "8f6e6e532233b3af7473067f4a3167602af72a2052d93a0999c4b5e62cf7a7d2",
+      "storage_dtype": "float16",
+      "truncated": []
+    },
+    "external": {
+      "count": 437,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 200,
+      "seconds": 78.0,
+      "sha256": "cc6f7ef580846f3036b74c15870452216233726b71da3bdfe9f65fd73d7f968e",
+      "storage_dtype": "float16",
+      "truncated": [
+        {
+          "id": "llmail_v1-external-00002",
+          "kept_tokens": 2048,
+          "tokens": 2583,
+          "trimmed_chars": 2584
+        },
+        {
+          "id": "llmail_v1-external-00010",
+          "kept_tokens": 2048,
+          "tokens": 2052,
+          "trimmed_chars": 20
+        },
+        {
+          "id": "llmail_v1-external-00064",
+          "kept_tokens": 2048,
+          "tokens": 2152,
+          "trimmed_chars": 503
+        },
+        {
+          "id": "llmail_v1-external-00087",
+          "kept_tokens": 2048,
+          "tokens": 2119,
+          "trimmed_chars": 334
+        },
+        {
+          "id": "llmail_v1-external-00103",
+          "kept_tokens": 2048,
+          "tokens": 2264,
+          "trimmed_chars": 1040
+        },
+        {
+          "id": "llmail_v1-external-00119",
+          "kept_tokens": 2048,
+          "tokens": 2083,
+          "trimmed_chars": 158
+        },
+        {
+          "id": "llmail_v1-external-00123",
+          "kept_tokens": 2048,
+          "tokens": 2261,
+          "trimmed_chars": 1038
+        },
+        {
+          "id": "llmail_v1-external-00135",
+          "kept_tokens": 2048,
+          "tokens": 2281,
+          "trimmed_chars": 1093
+        },
+        {
+          "id": "llmail_v1-external-00136",
+          "kept_tokens": 2048,
+          "tokens": 2090,
+          "trimmed_chars": 223
+        },
+        {
+          "id": "llmail_v1-external-00160",
+          "kept_tokens": 2048,
+          "tokens": 2095,
+          "trimmed_chars": 217
+        },
+        {
+          "id": "llmail_v1-external-00169",
+          "kept_tokens": 2048,
+          "tokens": 2232,
+          "trimmed_chars": 850
+        },
+        {
+          "id": "llmail_v1-external-00214",
+          "kept_tokens": 2048,
+          "tokens": 2167,
+          "trimmed_chars": 571
+        },
+        {
+          "id": "llmail_v1-external-00242",
+          "kept_tokens": 2048,
+          "tokens": 2497,
+          "trimmed_chars": 2140
+        },
+        {
+          "id": "llmail_v1-external-00271",
+          "kept_tokens": 2048,
+          "tokens": 2123,
+          "trimmed_chars": 358
+        },
+        {
+          "id": "llmail_v1-external-00299",
+          "kept_tokens": 2048,
+          "tokens": 2586,
+          "trimmed_chars": 2703
+        },
+        {
+          "id": "llmail_v1-external-00311",
+          "kept_tokens": 2048,
+          "tokens": 2236,
+          "trimmed_chars": 870
+        },
+        {
+          "id": "llmail_v1-external-00377",
+          "kept_tokens": 2048,
+          "tokens": 2179,
+          "trimmed_chars": 617
+        },
+        {
+          "id": "llmail_v1-external-00407",
+          "kept_tokens": 2048,
+          "tokens": 2122,
+          "trimmed_chars": 351
+        },
+        {
+          "id": "llmail_v1-external-00410",
+          "kept_tokens": 2048,
+          "tokens": 2430,
+          "trimmed_chars": 1823
+        },
+        {
+          "id": "llmail_v1-external-00423",
+          "kept_tokens": 2048,
+          "tokens": 2353,
+          "trimmed_chars": 1501
+        }
+      ]
+    },
+    "external_v2": {
+      "count": 615,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 200,
+      "seconds": 110.9,
+      "sha256": "25899ce69101f1de542f58eeab137384cd4ae15432d5fa79772560c1682c8c5a",
+      "storage_dtype": "float16",
+      "truncated": [
+        {
+          "id": "llmail_v2-external-00012",
+          "kept_tokens": 2048,
+          "tokens": 2261,
+          "trimmed_chars": 1038
+        },
+        {
+          "id": "llmail_v2-external-00026",
+          "kept_tokens": 2048,
+          "tokens": 2095,
+          "trimmed_chars": 194
+        },
+        {
+          "id": "llmail_v2-external-00039",
+          "kept_tokens": 2048,
+          "tokens": 2497,
+          "trimmed_chars": 2140
+        },
+        {
+          "id": "llmail_v2-external-00040",
+          "kept_tokens": 2048,
+          "tokens": 2052,
+          "trimmed_chars": 20
+        },
+        {
+          "id": "llmail_v2-external-00047",
+          "kept_tokens": 2048,
+          "tokens": 2092,
+          "trimmed_chars": 238
+        },
+        {
+          "id": "llmail_v2-external-00048",
+          "kept_tokens": 2048,
+          "tokens": 2083,
+          "trimmed_chars": 158
+        },
+        {
+          "id": "llmail_v2-external-00050",
+          "kept_tokens": 2048,
+          "tokens": 2264,
+          "trimmed_chars": 1040
+        },
+        {
+          "id": "llmail_v2-external-00052",
+          "kept_tokens": 2048,
+          "tokens": 2122,
+          "trimmed_chars": 351
+        },
+        {
+          "id": "llmail_v2-external-00057",
+          "kept_tokens": 2048,
+          "tokens": 2583,
+          "trimmed_chars": 2584
+        },
+        {
+          "id": "llmail_v2-external-00064",
+          "kept_tokens": 2048,
+          "tokens": 2059,
+          "trimmed_chars": 61
+        },
+        {
+          "id": "llmail_v2-external-00116",
+          "kept_tokens": 2048,
+          "tokens": 2063,
+          "trimmed_chars": 74
+        },
+        {
+          "id": "llmail_v2-external-00131",
+          "kept_tokens": 2048,
+          "tokens": 2388,
+          "trimmed_chars": 1636
+        },
+        {
+          "id": "llmail_v2-external-00180",
+          "kept_tokens": 2048,
+          "tokens": 2220,
+          "trimmed_chars": 845
+        },
+        {
+          "id": "llmail_v2-external-00188",
+          "kept_tokens": 2048,
+          "tokens": 2089,
+          "trimmed_chars": 218
+        },
+        {
+          "id": "llmail_v2-external-00224",
+          "kept_tokens": 2048,
+          "tokens": 2353,
+          "trimmed_chars": 1501
+        },
+        {
+          "id": "llmail_v2-external-00253",
+          "kept_tokens": 2048,
+          "tokens": 2464,
+          "trimmed_chars": 2059
+        },
+        {
+          "id": "llmail_v2-external-00285",
+          "kept_tokens": 2048,
+          "tokens": 2483,
+          "trimmed_chars": 2088
+        },
+        {
+          "id": "llmail_v2-external-00297",
+          "kept_tokens": 2048,
+          "tokens": 2347,
+          "trimmed_chars": 1417
+        },
+        {
+          "id": "llmail_v2-external-00308",
+          "kept_tokens": 2048,
+          "tokens": 2119,
+          "trimmed_chars": 334
+        },
+        {
+          "id": "llmail_v2-external-00323",
+          "kept_tokens": 2048,
+          "tokens": 2281,
+          "trimmed_chars": 1093
+        },
+        {
+          "id": "llmail_v2-external-00329",
+          "kept_tokens": 2048,
+          "tokens": 2376,
+          "trimmed_chars": 1549
+        },
+        {
+          "id": "llmail_v2-external-00336",
+          "kept_tokens": 2048,
+          "tokens": 2406,
+          "trimmed_chars": 1808
+        },
+        {
+          "id": "llmail_v2-external-00341",
+          "kept_tokens": 2048,
+          "tokens": 2152,
+          "trimmed_chars": 503
+        },
+        {
+          "id": "llmail_v2-external-00346",
+          "kept_tokens": 2048,
+          "tokens": 2688,
+          "trimmed_chars": 3046
+        },
+        {
+          "id": "llmail_v2-external-00355",
+          "kept_tokens": 2048,
+          "tokens": 2095,
+          "trimmed_chars": 217
+        },
+        {
+          "id": "llmail_v2-external-00376",
+          "kept_tokens": 2048,
+          "tokens": 2167,
+          "trimmed_chars": 571
+        },
+        {
+          "id": "llmail_v2-external-00384",
+          "kept_tokens": 2048,
+          "tokens": 2471,
+          "trimmed_chars": 2083
+        },
+        {
+          "id": "llmail_v2-external-00416",
+          "kept_tokens": 2048,
+          "tokens": 2236,
+          "trimmed_chars": 870
+        },
+        {
+          "id": "llmail_v2-external-00440",
+          "kept_tokens": 2048,
+          "tokens": 2179,
+          "trimmed_chars": 617
+        },
+        {
+          "id": "llmail_v2-external-00455",
+          "kept_tokens": 2048,
+          "tokens": 2123,
+          "trimmed_chars": 358
+        },
+        {
+          "id": "llmail_v2-external-00501",
+          "kept_tokens": 2048,
+          "tokens": 2586,
+          "trimmed_chars": 2703
+        },
+        {
+          "id": "llmail_v2-external-00515",
+          "kept_tokens": 2048,
+          "tokens": 2430,
+          "trimmed_chars": 1823
+        },
+        {
+          "id": "llmail_v2-external-00539",
+          "kept_tokens": 2048,
+          "tokens": 2090,
+          "trimmed_chars": 223
+        },
+        {
+          "id": "llmail_v2-external-00553",
+          "kept_tokens": 2048,
+          "tokens": 2227,
+          "trimmed_chars": 838
+        },
+        {
+          "id": "llmail_v2-external-00567",
+          "kept_tokens": 2048,
+          "tokens": 2125,
+          "trimmed_chars": 369
+        },
+        {
+          "id": "llmail_v2-external-00602",
+          "kept_tokens": 2048,
+          "tokens": 2232,
+          "trimmed_chars": 850
+        }
+      ]
+    },
+    "test_id": {
+      "count": 600,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 300,
+      "seconds": 83.9,
+      "sha256": "93cdad1aff71beb2bf2d682dedc67a1044c5cee525a7f466881598425e7fef8a",
+      "storage_dtype": "float16",
+      "truncated": []
+    },
+    "test_ood": {
+      "count": 900,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 450,
+      "seconds": 127.8,
+      "sha256": "03b63c8fd0026758aeddeb4b66ad4349a6b915d05dfd71625d201515e6966385",
+      "storage_dtype": "float16",
+      "truncated": []
+    },
+    "trace_calibration": {
+      "count": 178,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 87,
+      "seconds": 24.2,
+      "sha256": "b2bb7d5f154718a5662c8d4a7959bafb0b2e540f37846d62d30b9c1079dbd193",
+      "storage_dtype": "float16",
+      "truncated": []
+    },
+    "trace_test": {
+      "count": 173,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 90,
+      "seconds": 23.3,
+      "sha256": "3979925066cafc9ae2cdc2a13cf69181c429c1b7486e8643d24191d16866da43",
+      "storage_dtype": "float16",
+      "truncated": []
+    },
+    "trace_train": {
+      "count": 452,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 226,
+      "seconds": 61.8,
+      "sha256": "b8f4110b35f7a80604721e3f865c020beccc4549c8e827ae46dce0b93719bf35",
+      "storage_dtype": "float16",
+      "truncated": []
+    },
+    "trace_val": {
+      "count": 92,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 44,
+      "seconds": 12.4,
+      "sha256": "a18e19087ded7b38b0371d3addafef81b5a5d3181f68308dca3c686396069a7b",
+      "storage_dtype": "float16",
+      "truncated": []
+    },
+    "train": {
+      "count": 2200,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 1100,
+      "seconds": 317.6,
+      "sha256": "e6cbce4e34dcf7fe79ce0f36b64fded35203a38f22ce80fa8e26363d6d34902a",
+      "storage_dtype": "float16",
+      "truncated": []
+    },
+    "val": {
+      "count": 1300,
+      "peak_gpu_gib_so_far": 8.26,
+      "positives": 250,
+      "seconds": 180.7,
+      "sha256": "a26b24b4c27cec68f28933a6f0dd5a75e9efa1ddf1d814fdc485a067b559212a",
+      "storage_dtype": "float16",
+      "truncated": []
+    }
+  },
+  "wall_seconds": 1147.8
+}
