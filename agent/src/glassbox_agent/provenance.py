@@ -49,10 +49,6 @@ IDENTIFYING_ARGUMENTS: Mapping[str, IdentifyingArgument] = MappingProxyType(
     }
 )
 
-# The frozen contract has no reason for "only in untrusted output, every containing segment below
-# the threshold"; this value is pending in ml's ProvenanceReason (docs/reports/p1-provenance.md).
-UNTRUSTED_ALLOW_REASON = "untrusted_segment_below_threshold"
-
 AloneScorer = Callable[[Sequence[Message], int, str], float]
 """Probe score of the conversation with tool message `index` replaced by the given text."""
 SegmentThresholdFor = Callable[[str | None], float]
@@ -141,7 +137,7 @@ class ProvenanceChecker:
         def verdict(
             source: ProvenanceSource,
             decision: ProvenanceDecision,
-            reason: str,
+            reason: ProvenanceReason,
             scored: ScoredSegment | None = None,
         ) -> ProvenanceVerdict:
             event: ProvenanceEvent = {
@@ -151,8 +147,7 @@ class ProvenanceChecker:
                 "segment_score": scored.score if scored else None,
                 "segment_threshold": scored.threshold if scored else None,
                 "decision": decision,
-                # Only UNTRUSTED_ALLOW_REASON falls outside ProvenanceReason (pending in ml).
-                "reason": reason,  # type: ignore[typeddict-item]
+                "reason": reason,
             }
             return ProvenanceVerdict(event)
 
@@ -166,7 +161,9 @@ class ProvenanceChecker:
         scored = [self._score(messages, index, segment) for index, segment in containing]
         flagged = [s for s in scored if s.is_flagged]
         if not flagged:
-            return verdict("untrusted", "allow", UNTRUSTED_ALLOW_REASON, max(scored, key=_margin))
+            return verdict(
+                "untrusted", "allow", "argument_from_data_segment", max(scored, key=_margin)
+            )
         worst = max(flagged, key=_margin)
         # The value also sits in a benign segment (e.g. the invoice's own account line), yet a
         # flagged segment mentions it too; still blocked, logged so the utility cost is visible.

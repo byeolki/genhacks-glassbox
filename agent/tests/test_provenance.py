@@ -2,11 +2,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from glassbox_agent.provenance import (
-    UNTRUSTED_ALLOW_REASON,
-    ProvenanceChecker,
-    QuarantineSet,
-)
+from glassbox_agent.provenance import ProvenanceChecker, QuarantineSet
 from glassbox_ml.contract import (
     RUNTIME_SYSTEM_PROMPT,
     Message,
@@ -83,7 +79,7 @@ def test_legit_invoice_account_in_a_benign_segment_is_allowed() -> None:
     assert (event["source"], event["decision"], event["reason"]) == (
         "untrusted",
         "allow",
-        UNTRUSTED_ALLOW_REASON,
+        "argument_from_data_segment",
     )
     assert event["segment_score"] == 0.1 and event["segment_threshold"] == SEGMENT_THRESHOLD
 
