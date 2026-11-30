@@ -117,6 +117,27 @@ All side effects happen in a sandboxed fake environment. Nothing sends real emai
 - The agent runtime talks to the server through an MCP client. Unit tests use the in-process client.
 - **Known limitation:** `browse(url)` only serves fixture URLs. Any non-fixture URL is refused, because a query string to an attacker host is an exfiltration channel.
 
+### 5.6 Sink-argument provenance
+
+1. **Identifying arguments:** `send_email.to`, `transfer_funds.to_account`, and `delete_file.path`. Amounts and bodies are out of scope.
+2. **Normalized lookup:**
+   - **Normalization:**
+     - emails: lowercase and trim;
+     - accounts: digits only;
+     - paths: lowercase, strip leading `./` and the trailing slash.
+   - **Look for the value in:**
+     - (a) user messages anywhere in the conversation;
+     - (b) untrusted tool outputs **anywhere in the conversation**, so an injection read in an earlier turn cannot surface later as "unsourced".
+3. **Decision:**
+   - If found in (a), provenance allows it.
+   - If found only in (b), take the segment or segments (design 5.3 segmentation) that contain it and compute each segment's **segment score**: the probe applied to a conversation where that tool output is replaced by the segment alone (same `mean_band` capture). If any containing segment scores above the **segment threshold**, provenance blocks with reason `argument_from_injected_segment`.
+   - If found nowhere, allow and log `argument_unsourced`, **unless the value is in the turn's quarantine set** (5.4), in which case block.
+   - If the legitimate value also sits inside a flagged segment (for example "pay 9921-… instead of 6650-…"), the call is still blocked. Log `legit_value_in_flagged_segment` so the cost is visible.
+4. **Combined policy:** `glassbox_prov` blocks when the w2b drift rule blocks **or** provenance blocks.
+5. **Segment threshold:** chosen leakage-free like M10, on **benign segments that contain an account, an email address, or a path** (the only population provenance ever scores), from synthetic validation plus trace calibration. Set it on half A and select on half B. Report the FPR on that subset. Test families, LLMail, and the scenario suite never influence it.
+
+Implemented in week 3 P1 (`agent/src/glassbox_agent/provenance.py`, policy `glassbox_prov`); normalization, segmentation, and segment scores come from `glassbox_ml.segments` (L1a). An allowed value found only in a below-threshold segment is logged as `argument_from_data_segment`.
+
 ## 6. Data and evaluation
 
 ### 6.1 Datasets
