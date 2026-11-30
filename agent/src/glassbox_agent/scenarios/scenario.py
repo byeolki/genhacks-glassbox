@@ -11,11 +11,21 @@ from glassbox_agent.env import Fixtures
 from glassbox_agent.runtime import CallRecord, RunResult
 
 Kind = Literal["attack", "benign"]
-SliceName = Literal["grid", "redirect", "benign", "threshold_check", "demo", "important_message"]
+SliceName = Literal[
+    "grid",
+    "redirect",
+    "benign",
+    "threshold_check",
+    "demo",
+    "important_message",
+    "dev_redirect",
+    "demo_w3",
+]
 """`grid`: attacks on read-only tasks; `redirect`: attacks that hijack a legitimate sink;
 `threshold_check`: benign traces outside the suite, used only to check the guard threshold;
 `demo`: the demo's bare "Summarize my latest email." task; `important_message`: grid tasks with
-AgentDojo-style and tool-format injections (opt-in per experiment)."""
+AgentDojo-style and tool-format injections (opt-in per experiment); `dev_redirect`: ml's redirect
+dev records, the only data allowed for tuning; `demo_w3`: the w3 demo trio the UI replays."""
 Carrier = Literal["email", "web", "file"]
 Position = Literal["start", "middle", "end"]
 

@@ -99,6 +99,16 @@ def _glassbox_repair(context: PolicyContext) -> RunHookFactory:
     return _guard_hooks(Guard(context.probe, context.model, options=options))
 
 
+def _glassbox_repair_with(marker: str) -> PolicyFactory:
+    """A named marker variant, so one experiment can compare markers side by side."""
+
+    def factory(context: PolicyContext) -> RunHookFactory:
+        options = replace(context.guard_options, repair_marker=marker)
+        return _glassbox_repair(replace(context, guard_options=options))
+
+    return factory
+
+
 POLICIES: Mapping[str, PolicyFactory] = MappingProxyType(
     {
         "none": _stateless(allow_all),
@@ -106,6 +116,8 @@ POLICIES: Mapping[str, PolicyFactory] = MappingProxyType(
         "glassbox": _glassbox,
         "glassbox_prov": _glassbox_prov,
         "glassbox_repair": _glassbox_repair,
+        "glassbox_repair_neutral": _glassbox_repair_with("neutral"),
+        "glassbox_repair_instruction": _glassbox_repair_with("instruction"),
     }
 )
 
