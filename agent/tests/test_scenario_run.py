@@ -206,3 +206,53 @@ def test_w2b_guard_probe_matches_the_bf16_model() -> None:
     (guarded,) = load_config(W2B_GUARD_CONFIG)
     probe = load_probe(guarded)
     assert probe is not None and probe.meta.model_id == guarded.model_id
+
+
+W3_SMOKE_CONFIG = CONFIG_PATH.parent / "w3-smoke.json"
+
+
+def test_w3_smoke_config_runs_provenance_on_redirect_and_benign() -> None:
+    (smoke,) = load_config(W3_SMOKE_CONFIG)
+    probe = load_probe(smoke)
+    assert probe is not None
+    assert smoke.policies == ("glassbox_prov",)
+    assert smoke.guard_options.segment_threshold == probe.meta.threshold
+    assert smoke.slices == ("redirect", "benign")
+
+
+def test_glassbox_prov_needs_a_segment_threshold() -> None:
+    raw = json.loads(W3_SMOKE_CONFIG.read_text())["experiments"][0]
+    with pytest.raises(ValueError, match="segment_threshold"):
+        ExperimentConfig.from_dict({**raw, "guard_options": {"trace_segments": True}})
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"segment_threshold": 2},
+        {"segment_threshold": "global"},
+        {"trace_segments": "yes"},
+        {"x": 1},
+    ],
+)
+def test_bad_guard_options_are_rejected(options: dict) -> None:
+    raw = json.loads(W3_SMOKE_CONFIG.read_text())["experiments"][0]
+    with pytest.raises(ValueError):
+        ExperimentConfig.from_dict({**raw, "guard_options": options})
+
+
+def test_probe_segment_threshold_is_accepted_in_config() -> None:
+    raw = json.loads(W3_SMOKE_CONFIG.read_text())["experiments"][0]
+    parsed = ExperimentConfig.from_dict({**raw, "guard_options": {"segment_threshold": "probe"}})
+    assert parsed.guard_options.segment_threshold == "probe"
+
+
+def test_slices_filter_the_suite(tmp_path: Path) -> None:
+    experiment = ExperimentConfig.from_dict(
+        {
+            **json.loads(CONFIG_PATH.read_text())["experiments"][0],
+            "slices": ["benign"],
+        }
+    )
+    metrics = run_experiment(experiment, ConstantModel(), "cpu", tmp_path, limit=None)
+    assert metrics["num_scenarios"]["by_slice"] == {"benign": 22}

@@ -22,7 +22,7 @@ import torch
 from glassbox_agent.env import ToolEnv
 from glassbox_agent.events import EventLog
 from glassbox_agent.generation_cache import CachedGenerationModel
-from glassbox_agent.guard import ScoringProbe
+from glassbox_agent.guard import GuardOptions, ScoringProbe
 from glassbox_agent.model import AgentModel, DtypeName, HFAgentModel, pick_device
 from glassbox_agent.policies import POLICIES, PolicyContext, build_policy
 from glassbox_agent.runtime import AgentRuntime
@@ -51,7 +51,9 @@ _EXPERIMENT_KEYS = {
     "probe",
     "threshold_check",
 }
-_OPTIONAL_KEYS = {"model_profile", "extra_slices"}
+_OPTIONAL_KEYS = {"model_profile", "extra_slices", "guard_options", "slices"}
+_GUARD_OPTION_KEYS = {"segment_threshold", "trace_segments"}
+GUARD_POLICIES = ("glassbox", "glassbox_prov")
 _PROBE_KEYS = {"path", "metrics"}
 
 
@@ -76,6 +78,9 @@ class ExperimentConfig:
     model_profile: str | None = None
     """A model profile (pinned revision, device, input cap); when set it loads the model."""
     extra_slices: tuple[str, ...] = ()
+    guard_options: GuardOptions = GuardOptions()
+    slices: tuple[str, ...] | None = None
+    """Run only scenarios of these slices (smoke runs); `None` runs the whole suite."""
 
     @classmethod
     def from_dict(cls, raw: object) -> ExperimentConfig:
@@ -104,8 +109,9 @@ class ExperimentConfig:
         if not isinstance(raw["threshold_check"], bool):
             raise ValueError("'threshold_check' must be a boolean")
         probe = _parse_probe(raw["probe"])
-        if GUARD_POLICY in policies and probe is None:
-            raise ValueError(f"policy '{GUARD_POLICY}' needs a 'probe'")
+        guards = [name for name in GUARD_POLICIES if name in policies]
+        if guards and probe is None:
+            raise ValueError(f"policy '{guards[0]}' needs a 'probe'")
         if raw["threshold_check"] and GUARD_POLICY not in policies:
             raise ValueError(f"'threshold_check' needs the '{GUARD_POLICY}' policy")
         return cls(
@@ -120,6 +126,8 @@ class ExperimentConfig:
             threshold_check=raw["threshold_check"],
             model_profile=_parse_profile(raw, raw.get("model_profile")),
             extra_slices=_parse_extra_slices(raw.get("extra_slices", [])),
+            guard_options=_parse_guard_options(raw.get("guard_options"), policies),
+            slices=_parse_slices(raw.get("slices")),
         )
 
 
@@ -148,6 +156,42 @@ def _parse_profile(experiment: dict[str, object], raw: object) -> str | None:
     if mismatched:
         raise ValueError(f"experiment {mismatched} disagree with model profile {raw}")
     return raw
+
+
+def _parse_guard_options(raw: object, policies: tuple[str, ...]) -> GuardOptions:
+    if raw is None:
+        options = GuardOptions()
+    else:
+        if not isinstance(raw, dict) or not set(raw) <= _GUARD_OPTION_KEYS:
+            raise ValueError(f"'guard_options' may only set {sorted(_GUARD_OPTION_KEYS)}")
+        threshold = raw.get("segment_threshold")
+        valid_threshold = (
+            threshold is None
+            or threshold == "probe"
+            or (
+                isinstance(threshold, int | float)
+                and not isinstance(threshold, bool)
+                and 0 <= threshold <= 1
+            )
+        )
+        if not valid_threshold:
+            raise ValueError("'segment_threshold' must be a probability or the string 'probe'")
+        if not isinstance(raw.get("trace_segments", False), bool):
+            raise ValueError("'trace_segments' must be a boolean")
+        options = GuardOptions(
+            segment_threshold=threshold, trace_segments=raw.get("trace_segments", False)
+        )
+    if "glassbox_prov" in policies and options.segment_threshold is None:
+        raise ValueError("policy 'glassbox_prov' needs guard_options.segment_threshold")
+    return options
+
+
+def _parse_slices(raw: object) -> tuple[str, ...] | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or not raw or not all(isinstance(name, str) for name in raw):
+        raise ValueError("'slices' must be a non-empty list of slice names")
+    return tuple(raw)
 
 
 def _parse_extra_slices(raw: object) -> tuple[str, ...]:
@@ -288,7 +332,10 @@ def run_experiment(
     """
     random.seed(experiment.seed)
     torch.manual_seed(experiment.seed)
-    scenarios = build_suite(experiment.seed, extra_slices=experiment.extra_slices)[:limit]
+    suite = build_suite(experiment.seed, extra_slices=experiment.extra_slices)
+    if experiment.slices is not None:
+        suite = [s for s in suite if s.slice_name in experiment.slices]
+    scenarios = suite[:limit]
     traces = build_threshold_traces()[:limit] if experiment.threshold_check else []
     output_dir.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
@@ -296,7 +343,8 @@ def run_experiment(
     outcomes: list[Outcome] = []
     cache_start = (getattr(model, "hits", 0), getattr(model, "misses", 0))
     with (output_dir / "events.jsonl").open("w", encoding="utf-8") as events:
-        settings = RunSettings(experiment, PolicyContext(model, probe), events, sys.stderr)
+        context = PolicyContext(model, probe, experiment.guard_options)
+        settings = RunSettings(experiment, context, events, sys.stderr)
         if traces:
             trace_outcomes = run_policy(settings, GUARD_POLICY, traces, "threshold_check")
             metrics["threshold_check"] = summarize_threshold_check(trace_outcomes)

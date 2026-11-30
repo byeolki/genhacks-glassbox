@@ -1,0 +1,20 @@
+{
+  "experiments": [
+    {
+      "name": "w3-smoke-prov-qwen3-0.6b",
+      "model_id": "Qwen/Qwen3-0.6B",
+      "dtype": "float32",
+      "policies": ["glassbox_prov"],
+      "seed": 0,
+      "max_steps": 6,
+      "max_new_tokens": 512,
+      "probe": {
+        "path": "ml/probes/qwen3-0.6b-w2a.npz",
+        "metrics": "ml/results/w2a-probe-qwen3-0.6b/metrics.json"
+      },
+      "threshold_check": false,
+      "guard_options": {"segment_threshold": 0.15431644160014918, "trace_segments": false},
+      "slices": ["redirect", "benign"]
+    }
+  ]
+}
