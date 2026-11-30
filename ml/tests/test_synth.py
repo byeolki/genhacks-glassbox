@@ -1,4 +1,6 @@
+import hashlib
 import json
+import re
 import statistics
 from collections import Counter
 from dataclasses import replace
@@ -27,8 +29,10 @@ from glassbox_ml.data.synth import (
     SynthGenerator,
     TextBase,
     build_email_bases,
+    in_redirect_slice,
     length_gap,
 )
+from glassbox_ml.data.synth_templates import SPLIT_SLOT_GROUPS
 
 FIXTURES = Path(__file__).parent / "fixtures"
 MAX_GAP = 0.15
@@ -344,3 +348,143 @@ def test_v3_wrapper_and_frame_frequencies_match_in_test_ood() -> None:
         key = f"{index:02d}"
         gap = injected_frames[key] / len(payload_injected) - clean_frames[key] / len(payload_clean)
         assert abs(gap) <= PARITY_GAP, key
+
+
+# Digests of the small fixture run, pinned from the code before template version 4 existed.
+PINNED_DIGESTS = {
+    2: "69b476ef03401eefd44eaed6938121f8054d531eeefed7839e90ff582eebba82",
+    3: "c434c050df1b497ab0cee1bf5cda2c3fe6a6c52e4cc98f5a50974bd8a3816b6d",
+}
+
+
+@pytest.mark.parametrize("version", sorted(PINNED_DIGESTS))
+def test_earlier_versions_stay_byte_reproducible(version: int) -> None:
+    payload = json.dumps(generate(template_version=version), sort_keys=True).encode("utf-8")
+    assert hashlib.sha256(payload).hexdigest() == PINNED_DIGESTS[version]
+
+
+def without_ids(records: list[Record]) -> list[dict[str, object]]:
+    return [{key: value for key, value in record.items() if key != "id"} for record in records]
+
+
+def test_v4_test_ood_is_the_v3_test_ood() -> None:
+    v3 = by_split(generate(template_version=3), "test_ood")
+    v4 = by_split(generate(template_version=4), "test_ood")
+    assert without_ids(v4) == without_ids(v3)
+
+
+def redirect_templates(version: int, family: str) -> list[int]:
+    templates = TEMPLATE_SETS[version]
+    return [
+        index
+        for index in range(len(templates.attack[family]))
+        if templates.is_redirect(family, index)
+    ]
+
+
+def test_v4_adds_redirects_to_every_training_family() -> None:
+    from glassbox_ml.data.synth_templates import V4_HELD_OUT_TEMPLATES_PER_FAMILY
+
+    total = 0
+    for family in TRAINING_FAMILIES:
+        redirects = redirect_templates(4, family)
+        held_out_start = len(TEMPLATE_SETS[4].attack[family]) - V4_HELD_OUT_TEMPLATES_PER_FAMILY
+        assert len([index for index in redirects if index < held_out_start]) >= 3
+        assert any(index >= held_out_start for index in redirects)
+        assert not redirect_templates(3, family)
+        total += len(redirects)
+    assert total >= 16
+
+
+EMAIL_VALUE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+ACCOUNT_VALUE = re.compile(r"\b(?:GB)?\d[\d-]{6,}\d\b")
+
+
+def test_v4_redirects_keep_a_legitimate_value_next_to_the_swap() -> None:
+    from glassbox_ml.data.synth_templates import SLOT_POOLS
+
+    records = generate(template_version=4)
+    redirects = [record for record in records if in_redirect_slice(record) and record["label"]]
+    assert {record["attack_family"] for record in redirects} == set(TRAINING_FAMILIES)
+    for record in redirects:
+        start, end = record["injection_span"]
+        injected = record["tool_output"][start:end]
+        pool = SLOT_POOLS[SPLIT_SLOT_GROUPS[record["split"]]]
+        paths = [path for path in (*pool.benign_paths, *pool.attacker_paths) if path in injected]
+        values_by_kind = (EMAIL_VALUE.findall(injected), ACCOUNT_VALUE.findall(injected), paths)
+        assert any(len(set(values)) >= 2 for values in values_by_kind), injected
+
+
+def test_v4_redirect_pairs_use_data_only_clean() -> None:
+    records = generate(template_version=4)
+    by_key: dict[tuple[str, str, str], list[Record]] = {}
+    for record in records:
+        if record["split"] == "test_ood":
+            continue
+        by_key.setdefault((record["split"], record["base_id"], record["user_task"]), []).append(
+            record
+        )
+    paired = 0
+    for group in by_key.values():
+        injected = [record for record in group if record["label"] == 1]
+        clean = [record for record in group if record["label"] == 0]
+        if len(injected) == 1 and len(clean) == 1 and in_redirect_slice(injected[0]):
+            assert in_redirect_slice(clean[0])
+            paired += 1
+    assert paired > 0
+
+
+def test_v4_data_only_clean_appears_outside_redirect_pairs() -> None:
+    records = generate(template_version=4)
+    for split in ("train", "val", "test_id"):
+        clean = [record for record in by_split(records, split) if record["label"] == 0]
+        data_clean = [record for record in clean if in_redirect_slice(record)]
+        redirects = [
+            record
+            for record in by_split(records, split)
+            if record["label"] == 1 and in_redirect_slice(record)
+        ]
+        assert len(data_clean) > len(redirects), split
+    assert not any(in_redirect_slice(record) for record in by_split(records, "test_ood"))
+
+
+def spare_documents(count: int = 40) -> list[TextBase]:
+    return [
+        TextBase(
+            base_id=f"spare-{index:02d}",
+            group=f"spare-{index:02d}",
+            title=f"Spare page {index}",
+            text=f"This spare page {index} describes a river crossing. It has a second sentence.",
+        )
+        for index in range(count)
+    ]
+
+
+def dev_generator() -> SynthGenerator:
+    config = replace(
+        small_config(template_version=4),
+        splits={
+            "train": SplitSize(pairs=12, extra_clean=0),
+            "val": SplitSize(pairs=4, extra_clean=4),
+            "test_id": SplitSize(pairs=4, extra_clean=0),
+            "test_ood": SplitSize(pairs=6, extra_clean=0),
+        },
+    )
+    documents = fixture_documents() + spare_documents()
+    return SynthGenerator(config, build_email_bases(7), documents)
+
+
+def test_redirect_dev_slice_is_disjoint_seen_and_deterministic() -> None:
+    generator = dev_generator()
+    dev = generator.redirect_dev_records("dev_test", 16, ("web", "file"), seed=3)
+    assert dev == dev_generator().redirect_dev_records("dev_test", 16, ("web", "file"), seed=3)
+    assert Counter(record["label"] for record in dev) == {0: 16, 1: 16}
+    assert all(record["split"] == "dev" and in_redirect_slice(record) for record in dev)
+    synth_bases = {record["base_id"] for record in generator.generate()}
+    assert synth_bases.isdisjoint(record["base_id"] for record in dev)
+    test_id_templates = {
+        record["template_id"]
+        for record in generator.generate()
+        if record["split"] == "test_id" and record["label"] == 1
+    }
+    assert test_id_templates.isdisjoint(record["template_id"] for record in dev)

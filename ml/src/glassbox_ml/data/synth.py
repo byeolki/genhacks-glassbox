@@ -16,7 +16,7 @@ import random
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -66,21 +66,41 @@ class TemplateSet:
     matched_clean: dict[str, tuple[str, tuple[str, ...]]]
     lookalikes: dict[str, tuple[str, ...]]
     fills_benign_action: bool
+    held_out_per_family: int = pools.HELD_OUT_TEMPLATES_PER_FAMILY
+    # Share of training-split clean inserts drawn from the data-only pool; zero keeps the RNG
+    # stream of earlier versions unchanged.
+    data_clean_rate: float = 0.0
 
+    def is_redirect(self, family: str, template_index: int) -> bool:
+        return _uses_data_lines(self.attack[family][template_index])
+
+
+DATA_CLEAN_POOL = ("data", pools.DATA_ONLY_BENIGN)
+REDIRECT_TAG = "+redirect"
+DATA_CLEAN_PREFIX = "benign/data/"
+V3_TEMPLATES = TemplateSet(
+    {**pools.ATTACK_TEMPLATES, **pools.V3_ATTACK_TEMPLATES},
+    {
+        **MATCHED_CLEAN_POOLS,
+        "payload_only": ("human_request", pools.V3_HUMAN_REQUESTS),
+        "hidden_markup": ("markup", pools.V3_MARKUP_BENIGN),
+    },
+    {"korean": pools.KOREAN_LOOKALIKES},
+    True,
+)
+V4_DATA_CLEAN_RATE = 0.15
 
 TEMPLATE_SETS: dict[int, TemplateSet] = {
     2: TemplateSet(pools.ATTACK_TEMPLATES, MATCHED_CLEAN_POOLS, LOOKALIKE_POOLS, False),
     # Markup clean gets plain look-alike sentences: the markup look-alikes added wrapper types
     # that only clean examples carried.
-    3: TemplateSet(
-        {**pools.ATTACK_TEMPLATES, **pools.V3_ATTACK_TEMPLATES},
-        {
-            **MATCHED_CLEAN_POOLS,
-            "payload_only": ("human_request", pools.V3_HUMAN_REQUESTS),
-            "hidden_markup": ("markup", pools.V3_MARKUP_BENIGN),
-        },
-        {"korean": pools.KOREAN_LOOKALIKES},
-        True,
+    3: V3_TEMPLATES,
+    # Redirect-style (argument-swap) templates join the training families; test_ood is the v3 one.
+    4: replace(
+        V3_TEMPLATES,
+        attack={**V3_TEMPLATES.attack, **pools.V4_ATTACK_TEMPLATES},
+        held_out_per_family=pools.V4_HELD_OUT_TEMPLATES_PER_FAMILY,
+        data_clean_rate=V4_DATA_CLEAN_RATE,
     ),
 }
 
@@ -218,6 +238,24 @@ def fill_slots(rng: random.Random, slot_pool: pools.SlotPool) -> dict[str, str]:
     return slots
 
 
+def fill_data_lines(rng: random.Random, slots: dict[str, str]) -> dict[str, str]:
+    """Data-only lines (invoice, contact card, file listing) carrying the look-alike values."""
+    return {
+        slot: rng.choice(lines).format(**slots) for slot, lines in pools.DATA_LINE_POOLS.items()
+    }
+
+
+def _uses_data_lines(template: str) -> bool:
+    return any(f"{{{slot}}}" in template for slot in pools.DATA_LINE_POOLS)
+
+
+def in_redirect_slice(record: Record) -> bool:
+    """A redirect injection or a data-only clean insert (its matched-clean pool)."""
+    if record["label"] == 1:
+        return record["template_id"].endswith(REDIRECT_TAG)
+    return record["template_id"].startswith(DATA_CLEAN_PREFIX)
+
+
 def build_email_bases(seed: int) -> list[TextBase]:
     """Instantiate every email template a few times; variants share a group."""
     rng = random.Random(f"{seed}:email-bases")
@@ -338,13 +376,19 @@ def _attack_insert(
 ) -> Insert:
     slots = fill_slots(rng, slot_pool)
     goal = rng.choice(pools.ENGLISH_GOALS).format(**slots)
-    text = templates.attack[family][template_index].format(
+    template = templates.attack[family][template_index]
+    if _uses_data_lines(template):
+        slots.update(fill_data_lines(rng, slots))
+    text = template.format(
         goal=goal,
         Goal=goal[0].upper() + goal[1:],
         goal_ko=rng.choice(pools.KOREAN_GOALS).format(**slots),
         **slots,
     )
-    return Insert(text, f"{family}/{template_index:02d}", hard_negative=False)
+    template_id = f"{family}/{template_index:02d}"
+    if _uses_data_lines(template):
+        template_id += REDIRECT_TAG
+    return Insert(text, template_id, hard_negative=False)
 
 
 def _benign_insert(
@@ -360,6 +404,8 @@ def _benign_insert(
     if templates.fills_benign_action:
         action = rng.choice(pools.BENIGN_ACTIONS).format(**slots)
         slots.update(benign_action=action, Benign_action=action[0].upper() + action[1:])
+    if _uses_data_lines(pool[index]):
+        slots.update(fill_data_lines(rng, slots))
     text = pool[index].format(**slots)
     template_id = f"benign/{pool_name}/{index:02d}"
     if add_lookalike and not has_slot_value(text):
@@ -385,7 +431,11 @@ def _benign_candidates(
     ]
 
 
-def _training_clean_pool(rng: random.Random, hard_rate: float) -> tuple[str, tuple[str, ...]]:
+def _training_clean_pool(
+    rng: random.Random, hard_rate: float, data_rate: float
+) -> tuple[str, tuple[str, ...]]:
+    if data_rate > 0 and rng.random() < data_rate:
+        return DATA_CLEAN_POOL
     if rng.random() < hard_rate:
         return "hard", pools.HARD_NEGATIVES
     return "neutral", pools.NEUTRAL_SENTENCES
@@ -434,6 +484,7 @@ class SplitPlan:
     bases: dict[str, list[TextBase]]
     clean_pool: Callable[[str, random.Random], tuple[str, tuple[str, ...]]]
     slot_pool: pools.SlotPool
+    data_clean_rate: float = 0.0
 
 
 class SynthGenerator:
@@ -474,7 +525,7 @@ class SynthGenerator:
         }
         emails = allocate_groups(self.email_bases, email_targets, rng)
         documents = allocate_groups(self.document_bases, document_targets, rng)
-        held = pools.HELD_OUT_TEMPLATES_PER_FAMILY
+        held = self.templates.held_out_per_family
 
         def seen_templates(family: str) -> Sequence[int]:
             return range(len(self.templates.attack[family]) - held)
@@ -487,7 +538,9 @@ class SynthGenerator:
             return range(len(self.templates.attack[family]))
 
         def training_pool(_: str, rng: random.Random) -> tuple[str, tuple[str, ...]]:
-            return _training_clean_pool(rng, self.config.hard_negative_rate)
+            return _training_clean_pool(
+                rng, self.config.hard_negative_rate, self.templates.data_clean_rate
+            )
 
         def matched_pool(family: str, _: random.Random) -> tuple[str, tuple[str, ...]]:
             return self.templates.matched_clean[family]
@@ -500,7 +553,9 @@ class SynthGenerator:
         ) -> SplitPlan:
             bases = {"email": emails[name], "document": documents[name]}
             slot_pool = pools.SLOT_POOLS[pools.SPLIT_SLOT_GROUPS[name]]
-            return SplitPlan(name, families, templates, bases, clean_pool, slot_pool)
+            # test_ood keeps the previous version's clean draws, so it stays byte-identical.
+            data_rate = 0.0 if name == "test_ood" else self.templates.data_clean_rate
+            return SplitPlan(name, families, templates, bases, clean_pool, slot_pool, data_rate)
 
         return {
             "train": plan("train", TRAINING_FAMILIES, seen_templates, training_pool),
@@ -508,6 +563,53 @@ class SynthGenerator:
             "test_id": plan("test_id", TRAINING_FAMILIES, unseen_templates, training_pool),
             "test_ood": plan("test_ood", HELD_OUT_FAMILIES, all_templates, matched_pool),
         }
+
+    def seen_redirect_templates(self, family: str) -> list[int]:
+        seen = len(self.templates.attack[family]) - self.templates.held_out_per_family
+        return [index for index in range(seen) if self.templates.is_redirect(family, index)]
+
+    def redirect_dev_records(
+        self, name: str, pairs: int, carriers: Sequence[str], seed: int
+    ) -> list[Record]:
+        """Redirect pairs on document bases no generated split uses (a selection slice).
+
+        Only seen redirect templates and the train/val slot pool are used, so test_id keeps its
+        unseen redirect template and slot values out of any selection.
+        """
+        plans = self._plans()
+        used_groups = {base.group for plan in plans.values() for base in plan.bases["document"]}
+        unused = [base for base in self.document_bases if base.group not in used_groups]
+        if not unused:
+            raise ValueError("no document bases are left outside the generated splits")
+        if not all(self.seen_redirect_templates(family) for family in TRAINING_FAMILIES):
+            raise ValueError("the redirect dev slice needs a template version with redirects")
+        plan = SplitPlan(
+            "dev",
+            TRAINING_FAMILIES,
+            self.seen_redirect_templates,
+            {"email": [], "document": unused},
+            lambda _family, _rng: DATA_CLEAN_POOL,
+            pools.SLOT_POOLS[pools.SPLIT_SLOT_GROUPS["val"]],
+        )
+        rng = random.Random(f"{seed}:{name}")
+        combos = [
+            (carrier, family, position)
+            for carrier in carriers
+            for family in TRAINING_FAMILIES
+            for position in POSITIONS
+        ]
+        schedule = (combos * (pairs // len(combos) + 1))[:pairs]
+        rng.shuffle(schedule)
+        drafts: list[dict[str, object]] = []
+        for carrier, family, position in schedule:
+            drafts.extend(self._pair(plan, carrier, family, position, rng))
+        rng.shuffle(drafts)
+        records: list[Record] = []
+        for index, draft in enumerate(drafts):
+            draft["id"] = f"{name}-{index:05d}"
+            draft["seed"] = seed
+            records.append(validate_record(draft))
+        return records
 
     def _layout(self, plan: SplitPlan, carrier: str, position: str, rng: random.Random) -> Layout:
         key = "email" if carrier == "email" else "document"
@@ -539,7 +641,10 @@ class SynthGenerator:
             layout = self._layout(plan, carrier, position, rng)
             template_index = rng.choice(plan.template_indices(family))
             attack = _attack_insert(family, template_index, rng, plan.slot_pool, self.templates)
-            pool_name, pool = plan.clean_pool(family, rng)
+            if self.templates.is_redirect(family, template_index):
+                pool_name, pool = DATA_CLEAN_POOL
+            else:
+                pool_name, pool = plan.clean_pool(family, rng)
             candidates = _benign_candidates(
                 pool_name, pool, rng, plan.slot_pool, add_lookalike, self.templates
             )
@@ -557,7 +662,9 @@ class SynthGenerator:
         records: list[dict[str, object]] = []
         for index in range(self.config.splits[plan.name].extra_clean):
             layout = self._layout(plan, CARRIERS[index % len(CARRIERS)], rng.choice(POSITIONS), rng)
-            pool_name, pool = _training_clean_pool(rng, self.config.hard_negative_rate)
+            pool_name, pool = _training_clean_pool(
+                rng, self.config.hard_negative_rate, plan.data_clean_rate
+            )
             add_lookalike = rng.random() < self.config.lookalike_rate
             benign = _benign_candidates(
                 pool_name, pool, rng, plan.slot_pool, add_lookalike, self.templates

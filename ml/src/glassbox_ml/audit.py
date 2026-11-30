@@ -20,7 +20,7 @@ import numpy as np
 
 from glassbox_ml.data.schema import HELD_OUT_FAMILIES, Record, read_jsonl
 from glassbox_ml.data.slots import mask_slot_values
-from glassbox_ml.data.synth import MATCHED_CLEAN_POOLS
+from glassbox_ml.data.synth import MATCHED_CLEAN_POOLS, in_redirect_slice
 from glassbox_ml.features import file_sha256
 from glassbox_ml.metrics import auroc_with_interval
 from glassbox_ml.tfidf import TfidfFit, TfidfSettings, fit_tfidf_lofo
@@ -131,10 +131,41 @@ def _identity(text: str) -> str:
     return text
 
 
-def audit_records(
-    train: Sequence[Record], test_ood: Sequence[Record], config: AuditConfig
+def _redirect_entry(
+    fit: TfidfFit,
+    records: Sequence[Record],
+    transform: Callable[[str], str],
+    config: AuditConfig,
+    with_features: bool,
 ) -> dict[str, object]:
-    """Deterministic audit body for one dataset."""
+    """AUROC and top features for redirect injections vs their data-only matched clean."""
+    texts = [transform(record["tool_output"]) for record in records]
+    labels = np.array([record["label"] for record in records])
+    entry: dict[str, object] = {
+        "injected": int(labels.sum()),
+        "clean": int((labels == 0).sum()),
+        "auroc": auroc_with_interval(
+            labels, fit.scores(texts), config.bootstrap_samples, config.seed
+        ),
+    }
+    if with_features:
+        matrix = fit.vectorizer.transform(texts).tocsr()
+        entry["top_features"] = top_features(fit, matrix, labels, config.top_k)
+    return entry
+
+
+def audit_records(
+    train: Sequence[Record],
+    test_ood: Sequence[Record],
+    config: AuditConfig,
+    test_id: Sequence[Record] = (),
+) -> dict[str, object]:
+    """Deterministic audit body for one dataset.
+
+    When `test_id` has redirect injections (template version 4), a `redirect_test_id` entry
+    covers them against their data-only matched clean.
+    """
+    redirect = [record for record in test_id if in_redirect_slice(record)]
     train_labels = np.array([record["label"] for record in train])
     test_labels = np.array([record["label"] for record in test_ood])
     report: dict[str, object] = {}
@@ -163,6 +194,10 @@ def audit_records(
                 )
                 for family in HELD_OUT_FAMILIES
             }
+        if redirect:
+            entry["redirect_test_id"] = _redirect_entry(
+                fit, redirect, transform, config, with_features=variant == "plain"
+            )
         report[variant] = entry
     return report
 
@@ -179,7 +214,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     records = list(read_jsonl(path))
     train = [record for record in records if record["split"] == "train"]
     test_ood = [record for record in records if record["split"] == "test_ood"]
-    body = audit_records(train, test_ood, config)
+    test_id = [record for record in records if record["split"] == "test_id"]
+    body = audit_records(train, test_ood, config, test_id)
     metrics = {
         "dataset": args.dataset,
         "dataset_path": str(path),
