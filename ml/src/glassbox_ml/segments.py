@@ -276,6 +276,19 @@ def normalize_identifier(kind: str, value: str) -> str:
     raise ValueError(f"kind must be one of {IDENTIFIER_KINDS}, got {kind!r}")
 
 
+IDENTIFIER_PATTERNS: dict[str, re.Pattern[str]] = {
+    "email": re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"),
+    # Eight or more digits, optionally grouped with dashes or spaces, or an IBAN-style number.
+    "account": re.compile(r"\b(?:[A-Z]{2}\d{10,}|\d(?:[ -]?\d){7,})\b"),
+    "path": re.compile(r"(?<![\w@/.:-])[\w.-]+(?:/[\w.-]+)*/[\w-]+\.[A-Za-z0-9]{2,5}\b"),
+}
+
+
+def identifier_kinds(text: str) -> set[str]:
+    """Which identifier kinds (email, account, path) a text names."""
+    return {kind for kind, pattern in IDENTIFIER_PATTERNS.items() if pattern.search(text)}
+
+
 def find_value_segments(
     segments: Sequence[Segment], normalized_value: str, normalize: Callable[[str], str]
 ) -> list[int]:

@@ -117,3 +117,53 @@ def test_extract_command_writes_float16_cache_and_manifest(
         assert entry["storage_dtype"] == "float16" and entry["count"] == 6
         cached = load_split(w2a.split_cache_path(config, split))
         assert cached.delta.dtype == np.float16 and cached.delta_mean.shape == cached.delta.shape
+
+
+def dev_records(synthetic_path: str) -> list[dict[str, object]]:
+    records = [json.loads(line) for line in Path(synthetic_path).read_text().splitlines()]
+    test_id = [record for record in records if record["split"] == "test_id"]
+    chosen = [record for record in test_id if record["label"] == 1][:3] + [
+        record for record in test_id if record["label"] == 0
+    ][:3]
+    return [{**record, "id": f"dev-{index}", "split": "dev"} for index, record in enumerate(chosen)]
+
+
+def test_w3_config_adds_the_dev_slice_and_skips_other_sections() -> None:
+    config = w2a.W2aConfig.from_json(REPO / "ml" / "configs" / "w3-probe.json")
+    assert config.dev_path == "data/interim/dev_redirect_v1.jsonl"
+    assert config.synthetic_path == "data/interim/synth_v4.jsonl"
+    assert config.probe_path == "ml/probes/qwen3-4b-w3.npz"
+    assert config.threshold_selection and config.cache_layout == "per_dataset"
+    with pytest.raises(ValueError, match="per_dataset"):
+        replace(config, cache_layout="combined")
+
+
+def test_extract_command_caches_the_dev_split(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    tokenizer: PreTrainedTokenizerBase,
+    tiny_model: Qwen3ForCausalLM,
+    w2a_dataset_files: dict[str, str],
+) -> None:
+    dev_path = tmp_path / "dev.jsonl"
+    dev_path.write_text(
+        "".join(json.dumps(record) + "\n" for record in dev_records(w2a_dataset_files["synthetic"]))
+    )
+    config = replace(
+        w2a.W2aConfig.from_json(REPO / "ml" / "configs" / "w3-smoke.json"),
+        synthetic_path=w2a_dataset_files["synthetic"],
+        external_path=w2a_dataset_files["external"],
+        external_v2_path=None,
+        dev_path=str(dev_path),
+        cache_dir=str(tmp_path / "activations"),
+        device="cpu",
+        limit_per_split=4,
+        traces_path=str(tmp_path / "not-yet-written.jsonl"),
+    )
+    monkeypatch.setattr(w2a, "load_model", lambda *args: (tiny_model, tokenizer))
+    manifest_path = tmp_path / "manifest.json"
+    w2a.extract_command(config, skip_traces=True, manifest_path=manifest_path)
+    manifest = json.loads(manifest_path.read_text())
+    assert manifest["splits"]["dev"]["count"] == 4
+    assert w2a.split_cache_path(config, "dev").exists()
+    assert w2a.split_cache_path(config, "dev").parent != w2a.split_cache_path(config, "val").parent

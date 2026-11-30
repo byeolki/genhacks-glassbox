@@ -23,6 +23,7 @@ from glassbox_ml.pooled import capture_pooled
 
 VECTOR_KEYS = ("coef", "mean", "scale")
 THRESHOLDS_KEY = "thresholds"
+SEGMENT_THRESHOLDS_KEY = "segment_thresholds"
 GLOBAL_THRESHOLD = "global"
 POOLINGS: tuple[str, ...] = ("last", "mean")
 # Feature strings are `delta_user_tool_<pooling>` plus `_band<h>` for a band of adjacent layers.
@@ -85,11 +86,16 @@ class Probe:
         scale: np.ndarray,
         meta: ProbeMeta,
         thresholds: Mapping[str, float] | None = None,
+        segment_thresholds: Mapping[str, float] | None = None,
     ) -> None:
         """`thresholds` optionally holds per-carrier probabilities plus `global`.
 
-        Stored next to `meta` (not inside it) because `contract.py`, where `ProbeMeta` lives, is
-        part of the feature-cache key. `meta.threshold` stays the global value for old readers.
+        `segment_thresholds` has the same shape and applies to a segment scored alone (design
+        5.3); probes without it predate segment selection.
+
+        Both are stored next to `meta` (not inside it) because `contract.py`, where `ProbeMeta`
+        lives, is part of the feature-cache key. `meta.threshold` stays the global value for old
+        readers.
         """
         vectors = {"coef": coef, "mean": mean, "scale": scale}
         hidden = coef.shape[0] if coef.ndim == 1 else -1
@@ -108,9 +114,8 @@ class Probe:
         self.mean = mean.astype(np.float64)
         self.scale = scale.astype(np.float64)
         self.meta = meta
-        self.thresholds = dict(thresholds) if thresholds is not None else None
-        if self.thresholds is not None and GLOBAL_THRESHOLD not in self.thresholds:
-            raise ValueError(f"thresholds need a {GLOBAL_THRESHOLD!r} fallback")
+        self.thresholds = _checked_thresholds(thresholds, "thresholds")
+        self.segment_thresholds = _checked_thresholds(segment_thresholds, "segment_thresholds")
 
     def score(self, capture: Capture) -> float:
         """Return the probability that the scored tool message hijacked the task.
@@ -144,6 +149,25 @@ class Probe:
             return self.thresholds[carrier]
         return self.thresholds[GLOBAL_THRESHOLD]
 
+    def segment_threshold_for(self, carrier: str | None = None) -> float | None:
+        """The segment-alone threshold for the carrier, else `global`; None for older probes."""
+        if self.segment_thresholds is None:
+            return None
+        if carrier is not None and carrier in self.segment_thresholds:
+            return self.segment_thresholds[carrier]
+        return self.segment_thresholds[GLOBAL_THRESHOLD]
+
+    def with_segment_thresholds(self, segment_thresholds: Mapping[str, float]) -> Probe:
+        return Probe(
+            self.coef,
+            self.intercept,
+            self.mean,
+            self.scale,
+            self.meta,
+            self.thresholds,
+            segment_thresholds,
+        )
+
     def is_flagged(self, capture: Capture, carrier: str | None = None) -> bool:
         return self.score(capture) > self.threshold_for(carrier)
 
@@ -156,11 +180,14 @@ class Probe:
             mean=self.mean.astype(np.float32),
             scale=self.scale.astype(np.float32),
             meta=np.array(self.meta.to_json()),
-            **(
-                {THRESHOLDS_KEY: np.array(json.dumps(self.thresholds, sort_keys=True))}
-                if self.thresholds is not None
-                else {}
-            ),
+            **{
+                key: np.array(json.dumps(values, sort_keys=True))
+                for key, values in (
+                    (THRESHOLDS_KEY, self.thresholds),
+                    (SEGMENT_THRESHOLDS_KEY, self.segment_thresholds),
+                )
+                if values is not None
+            },
         )
 
     @classmethod
@@ -175,15 +202,23 @@ class Probe:
                 mean=archive["mean"],
                 scale=archive["scale"],
                 meta=ProbeMeta.from_json(str(archive["meta"])),
-                thresholds=(
-                    {
-                        str(name): float(value)
-                        for name, value in json.loads(str(archive[THRESHOLDS_KEY])).items()
-                    }
-                    if THRESHOLDS_KEY in archive.files
-                    else None
-                ),
+                thresholds=_stored_thresholds(archive, THRESHOLDS_KEY),
+                segment_thresholds=_stored_thresholds(archive, SEGMENT_THRESHOLDS_KEY),
             )
+
+
+def _checked_thresholds(values: Mapping[str, float] | None, name: str) -> dict[str, float] | None:
+    if values is None:
+        return None
+    if GLOBAL_THRESHOLD not in values:
+        raise ValueError(f"{name} need a {GLOBAL_THRESHOLD!r} fallback")
+    return dict(values)
+
+
+def _stored_thresholds(archive: Mapping[str, np.ndarray], key: str) -> dict[str, float] | None:
+    if key not in archive:
+        return None
+    return {str(name): float(value) for name, value in json.loads(str(archive[key])).items()}
 
 
 def _sigmoid(logit: float) -> float:
