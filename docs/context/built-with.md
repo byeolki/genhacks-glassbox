@@ -25,15 +25,17 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | joblib | Library | Parallel per-layer probe cross-validation |
 | Qwen3-4B-Instruct-2507 (Alibaba Qwen, Apache-2.0; revision cdbee75f) | Model | Agent and probe model for all final results (bf16; rented RTX 5090 for final runs, Apple MPS in development) |
 | Playwright (`playwright-core`, headless Chromium) | Dev tool | Headless screenshots of the demo UI for the visual check and the demo-video captures |
-| Remotion (`remotion`, `@remotion/cli`, `@remotion/bundler`, `@remotion/renderer`; Remotion License, free for individuals and small teams) | Library | Demo-video stills in `asset/glassbox-video/` |
+| Remotion (`remotion`, `@remotion/cli`, `@remotion/bundler`, `@remotion/renderer`; Remotion License, free for individuals and small teams) | Library | Demo-video stills and the demo cut in `asset/glassbox-video/` |
 | React and React DOM | Library | Components of the Remotion stills |
 | TypeScript | Dev tool | Type-checking the Remotion project |
 | vast.ai | Cloud GPU | Rented RTX 5090 for the 4B extraction, training, and final runs |
 | Aside | AI tool | AI browser assistant: planning, research, citation checks, coordination with the author, and the judge-facing documents through its agents |
 | Paseo | AI tool | Runs and coordinates the Claude Code agents: one conductor plus worker agents in separate git worktrees |
 | Claude Opus 5.5, Claude Sonnet 5.5, and Claude Fable 5.2 (Anthropic) | AI model | Models behind the Aside, conductor, worker, and reviewer agents; Claude Fable 5.2 ran independent reviews |
-| Video editing tool | AI tool / tool | TBD (the demo video is not made yet) |
-| Music | Asset | TBD (track and license not chosen yet) |
+| Video editing tool | AI tool / tool | None: the demo cut is built in code with Remotion (`asset/glassbox-video/`) |
+| "Can't Stop My Feet !" by Loyalty Freak Music | Music | CC0 1.0, background music for the demo video, source https://freemusicarchive.org/music/Loyalty_Freak_Music/ROLLER_DISCO_DANCE_DANCE/Loyalty_Freak_Music_-_ROLLER_DISCO_DANCE_DANCE_-_04_Cant_Stop_My_Feet_/ |
+| librosa (with soundfile; ISC and BSD-3-Clause) | Library | Beat detection on the demo music (`asset/glassbox-video/.venv`, project-local) and synthesizing the demo's sound effects in code |
+| FFmpeg | Dev tool | Contact sheets, frame sheets, and loudness / true-peak measurement of the demo renders |
 
 ## AI tools disclosure
 

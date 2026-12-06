@@ -3,3 +3,6 @@ out/
 build/
 .remotion/
 *.log
+.venv/
+public/audio/
+public/sfx/
