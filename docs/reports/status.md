@@ -35,6 +35,22 @@ Updated: 2026-12-06 (Aside)
   - a public repo (local `main` is far ahead of `origin`; the repo is private), plus a LICENSE.
   - Push and visibility changes need the owner's order.
 
+## Judge-facing documents (2026-12-06, Aside)
+
+- **Written:** README for judges, `docs/devpost/draft.md`, revised `docs/demo/script.md`, `docs/context/citations.md` (all citations verified online), `docs/context/number-trace.md`, LICENSE (MIT, local only), and full AI disclosure in `built-with.md`. Tentative copy decisions are in `docs/context/judge-copy-decisions.md`.
+- **Reviews:** two independent pre-submission reviews (Fable 5.2 high, Opus 5.5 high) checked 30 to 40 numbers each with no mismatch. Their fixes are applied (72b5d22):
+  - demo-exclusion wording;
+  - no-guard 8/54 reference;
+  - "repair does not change the table" stated plainly;
+  - under-attack task completion 150/189 vs 112/189;
+  - loss breakdown;
+  - novelty sentence, with Dong et al. described as broader;
+  - citation scope.
+- **Still open (owner):**
+  - demo video and music;
+  - push and public visibility of the repo (code link);
+  - final Devpost submission.
+
 ## Week 3 (done; summary `docs/reports/w3-summary.md`): redirect defense, localization and repair, demo UI
 
 Plan: `docs/plans/w3-provenance-repair-ui.md` (owner approved 2026-11-30). Order: L1a (ml) -> in parallel P1 (agent), L1b + M11 (ml), U1 (new worker glassbox-ui) -> R1 (after P1 + L1a) -> G1 (GPU session 1) -> G2 (GPU session 2, six-policy table) -> U2 (conductor). Qwen3-4B never on the Mac.
