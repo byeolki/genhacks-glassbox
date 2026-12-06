@@ -23,5 +23,6 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | SQuAD v1.1 (`rajpurkar/squad`, CC BY-SA 4.0) | Dataset | Real paragraphs as bases for synthetic web and file examples |
 | LLMail-Inject (`microsoft/llmail-inject-challenge`, MIT) | Dataset | External held-out set of real adaptive email injections (phase 2) |
 | joblib | Library | Parallel per-layer probe cross-validation |
-| Qwen3-4B-Instruct-2507 (Alibaba Qwen, Apache-2.0; revision cdbee75f) | Model | Week 2b agent and probe model (bf16 on MPS) |
+| Qwen3-4B-Instruct-2507 (Alibaba Qwen, Apache-2.0; revision cdbee75f) | Model | Agent and probe model for all final results (bf16; rented RTX 5090 for final runs, Apple MPS in development) |
 | Playwright (`playwright-core`, headless Chromium) | Dev tool | Headless screenshots of the demo UI for the visual check |
+| vast.ai | Cloud GPU | Rented RTX 5090 for the 4B extraction, training, and final runs |
