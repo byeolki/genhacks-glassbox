@@ -24,7 +24,10 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | LLMail-Inject (`microsoft/llmail-inject-challenge`, MIT) | Dataset | External held-out set of real adaptive email injections (phase 2) |
 | joblib | Library | Parallel per-layer probe cross-validation |
 | Qwen3-4B-Instruct-2507 (Alibaba Qwen, Apache-2.0; revision cdbee75f) | Model | Agent and probe model for all final results (bf16; rented RTX 5090 for final runs, Apple MPS in development) |
-| Playwright (`playwright-core`, headless Chromium) | Dev tool | Headless screenshots of the demo UI for the visual check |
+| Playwright (`playwright-core`, headless Chromium) | Dev tool | Headless screenshots of the demo UI for the visual check and the demo-video captures |
+| Remotion (`remotion`, `@remotion/cli`, `@remotion/bundler`, `@remotion/renderer`; Remotion License, free for individuals and small teams) | Library | Demo-video stills in `asset/glassbox-video/` |
+| React and React DOM | Library | Components of the Remotion stills |
+| TypeScript | Dev tool | Type-checking the Remotion project |
 | vast.ai | Cloud GPU | Rented RTX 5090 for the 4B extraction, training, and final runs |
 | Aside | AI tool | AI browser assistant: planning, research, citation checks, coordination with the author, and the judge-facing documents through its agents |
 | Paseo | AI tool | Runs and coordinates the Claude Code agents: one conductor plus worker agents in separate git worktrees |
