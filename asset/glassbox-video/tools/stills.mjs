@@ -17,7 +17,8 @@ mkdirSync(OUT_DIR, { recursive: true });
 const serveUrl = await bundle({ entryPoint: path.resolve("src/index.ts"), onProgress: () => {} });
 const wanted = process.argv.slice(2);
 const all = await getCompositions(serveUrl, { browserExecutable });
-const ids = wanted.length ? wanted : all.map((c) => c.id);
+// Stills are the one-frame compositions; the demo cut is rendered by Remotion's CLI.
+const ids = wanted.length ? wanted : all.filter((c) => c.durationInFrames === 1).map((c) => c.id);
 for (const id of ids) {
   const composition = await selectComposition({ serveUrl, id, browserExecutable });
   const output = path.join(OUT_DIR, `${id}.png`);

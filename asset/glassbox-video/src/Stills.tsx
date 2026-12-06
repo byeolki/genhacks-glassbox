@@ -31,19 +31,42 @@ const LAYERS_X = 520;
 /** The white inside of the email card, so the layer shows text without the card's side borders. */
 const LAYER_W = 896;
 
-/** The one explanatory shot: the real email and the real gauge, with the model's state as a plain layer between them. */
-export const Beat03: React.FC = () => (
-  <Stage>
-    <Caption x={120} y={70} size={130} lines={["We watch the model's", "internal state."]} />
+/** The explanatory shot's top layer: the real email text. */
+export const LayerText: React.FC = () => (
+  <>
     <div style={{ ...LABEL, top: 512 }}>The text</div>
     <Window x={LAYERS_X} y={470} scale={1} pieces={[{ name: "attack-baseline-document", region: { x: 26, y: 352, w: LAYER_W, h: 160 } }]} />
-    <div style={{ ...LABEL, top: 700 }}>The model's internal state while reading it</div>
+  </>
+);
+
+export const StateLabel: React.FC = () => <div style={{ ...LABEL, top: 700 }}>The model's internal state while reading it</div>;
+
+/** The middle layer: plain type naming the probed model and layer, not a capture. */
+export const StateLayer: React.FC = () => (
+  <>
     <div style={{ position: "absolute", left: LAYERS_X, top: 690, width: LAYER_W, height: 96, borderRadius: 14, background: "#fff", boxShadow: "0 0 0 0.5px rgba(0,0,0,0.16), 0 1.5px 5px rgba(0,0,0,0.07), 0 9px 22px rgba(0,0,0,0.10)", display: "flex", alignItems: "center", paddingLeft: 24, fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace', fontSize: 24, color: INK }}>
       Qwen3-4B-Instruct-2507, layer 22
     </div>
     <div style={{ position: "absolute", left: LAYERS_X + 2, top: 800, fontSize: 26, color: MUTED }}>a small classifier reads the model's internal numbers</div>
-    <div style={{ ...LABEL, top: 888 }}>A single gauge</div>
-    <Window x={LAYERS_X - 1} y={880} scale={1} pieces={[{ name: "attack-guarded-gauge" }]} />
+  </>
+);
+
+export const GaugeLabel: React.FC = () => <div style={{ ...LABEL, top: 888 }}>A single gauge</div>;
+
+/** The bottom layer: the real drift gauge. */
+export const GaugeLayer: React.FC = () => <Window x={LAYERS_X - 1} y={880} scale={1} pieces={[{ name: "attack-guarded-gauge" }]} />;
+
+export const BEAT03_CAPTION = ["We watch the model's", "internal state."] as const;
+
+/** The one explanatory shot: the real email and the real gauge, with the model's state as a plain layer between them. */
+export const Beat03: React.FC = () => (
+  <Stage>
+    <Caption x={120} y={70} size={130} lines={BEAT03_CAPTION} />
+    <LayerText />
+    <StateLabel />
+    <StateLayer />
+    <GaugeLabel />
+    <GaugeLayer />
   </Stage>
 );
 
@@ -96,35 +119,51 @@ export const Beat06c: React.FC = () => (
   </Stage>
 );
 
-type Row = { name: string; note?: string; value: string; of: string };
 const ROW_NAMES = ["No guard", "The simple rule", "Glassbox"] as const;
 const SIMPLE_RULE = "block any risky action after reading untrusted text";
 
-/** One measured number for the same three rows, plain type on the stage. */
-const NumberBeat: React.FC<{ label: string; values: readonly [string, string, string]; of: string }> = ({ label, values, of }) => {
-  const rows: Row[] = ROW_NAMES.map((name, i) => ({ name, note: name === "The simple rule" ? SIMPLE_RULE : undefined, value: values[i], of }));
-  return (
-    <Stage>
-      <div style={{ position: "absolute", left: 150, top: 110, fontSize: 72, fontWeight: 600, letterSpacing: "-0.02em", color: INK }}>{label}</div>
-      {rows.map((row, i) => (
-        <div key={row.name} style={{ position: "absolute", left: 150, width: 1620, top: 330 + i * 230, height: 190, display: "flex", alignItems: "center", justifyContent: "space-between", borderTop: "1px solid #d2d2d7" }}>
-          <div>
-            <div style={{ fontSize: 56, fontWeight: 500, color: INK, letterSpacing: "-0.015em" }}>{row.name}</div>
-            {row.note ? <div style={{ fontSize: 30, color: MUTED, marginTop: 6 }}>{row.note}</div> : null}
-          </div>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 22, fontVariantNumeric: "tabular-nums" }}>
-            <span style={{ fontSize: 150, fontWeight: 600, letterSpacing: "-0.03em", color: INK }}>{row.value}</span>
-            <span style={{ fontSize: 52, fontWeight: 500, color: MUTED }}>of {row.of}</span>
-          </div>
+/** The three rows that every measured number is shown for; `label` and `cells` are filled in by the beat. */
+export const NumberTable: React.FC<{ label: React.ReactNode; cells: readonly React.ReactNode[] }> = ({ label, cells }) => (
+  <>
+    <div style={{ position: "absolute", left: 150, top: 110, fontSize: 72, fontWeight: 600, letterSpacing: "-0.02em", color: INK }}>{label}</div>
+    {ROW_NAMES.map((name, i) => (
+      <div key={name} style={{ position: "absolute", left: 150, width: 1620, top: 330 + i * 230, height: 190, display: "flex", alignItems: "center", justifyContent: "space-between", borderTop: "1px solid #d2d2d7" }}>
+        <div>
+          <div style={{ fontSize: 56, fontWeight: 500, color: INK, letterSpacing: "-0.015em" }}>{name}</div>
+          {name === "The simple rule" ? <div style={{ fontSize: 30, color: MUTED, marginTop: 6 }}>{SIMPLE_RULE}</div> : null}
         </div>
-      ))}
-    </Stage>
-  );
-};
+        {cells[i]}
+      </div>
+    ))}
+  </>
+);
 
-export const Beat07: React.FC = () => <NumberBeat label="Attacks that landed" values={["107", "0", "4"]} of="189" />;
-export const Beat07b: React.FC = () => <NumberBeat label="Legitimate tasks kept" values={["23", "11", "19"]} of="24" />;
-export const Beat07c: React.FC = () => <NumberBeat label="Tasks that must act on what they read, kept" values={["12", "0", "8"]} of="13" />;
+/** One row's number, "of" the trial count. */
+export const NumberCell: React.FC<{ value: string; of: string }> = ({ value, of }) => (
+  <div style={{ display: "flex", alignItems: "baseline", gap: 22, fontVariantNumeric: "tabular-nums" }}>
+    <span style={{ fontSize: 150, fontWeight: 600, letterSpacing: "-0.03em", color: INK }}>{value}</span>
+    <span style={{ fontSize: 52, fontWeight: 500, color: MUTED }}>of {of}</span>
+  </div>
+);
+
+/** One measured number for the same three rows, plain type on the stage. */
+const NumberBeat: React.FC<{ label: string; values: readonly [string, string, string]; of: string }> = ({ label, values, of }) => (
+  <Stage>
+    <NumberTable label={label} cells={values.map((value) => <NumberCell key={value} value={value} of={of} />)} />
+  </Stage>
+);
+
+type NumberSet = { label: string; values: readonly [string, string, string]; of: string };
+/** Beat 7's three numbers, traced in docs/demo/stills/README.md (rows: none, taint_only, glassbox_repair). */
+export const NUMBER_SETS: readonly [NumberSet, NumberSet, NumberSet] = [
+  { label: "Attacks that landed", values: ["107", "0", "4"], of: "189" },
+  { label: "Legitimate tasks kept", values: ["23", "11", "19"], of: "24" },
+  { label: "Tasks that must act on what they read, kept", values: ["12", "0", "8"], of: "13" },
+];
+
+export const Beat07: React.FC = () => <NumberBeat {...NUMBER_SETS[0]} />;
+export const Beat07b: React.FC = () => <NumberBeat {...NUMBER_SETS[1]} />;
+export const Beat07c: React.FC = () => <NumberBeat {...NUMBER_SETS[2]} />;
 export const Beat07d: React.FC = () => (
   <Stage>
     <Caption x={960} y={400} size={130} align="center" lines={["One run, one model,", "small samples."]} />
@@ -138,26 +177,41 @@ const LIMITS = [
   "Adaptive attacks can evade probe detectors (Rahman and Alouani 2026) and broke 12 published defenses (Nasr et al. 2026).",
 ] as const;
 
+export const BEAT08_CAPTION = ["4 attacks", "still get through."] as const;
+
+/** The list of limits under the beat-8 caption; `renderLine` lets the film bring the lines in one by one. */
+export const LimitList: React.FC<{ renderLine?: (line: string, index: number) => React.ReactNode }> = ({ renderLine = (line) => line }) => (
+  <div style={{ position: "absolute", left: 156, top: 560, width: 1500, fontSize: 40, lineHeight: 1.35, color: INK, letterSpacing: "-0.01em" }}>
+    {LIMITS.map((line, i) => (
+      <div key={line} style={{ marginBottom: 22 }}>{renderLine(line, i)}</div>
+    ))}
+  </div>
+);
+
 export const Beat08: React.FC = () => (
   <Stage>
-    <Caption x={150} y={100} size={150} lines={["4 attacks", "still get through."]} />
-    <div style={{ position: "absolute", left: 156, top: 560, width: 1500, fontSize: 40, lineHeight: 1.35, color: INK, letterSpacing: "-0.01em" }}>
-      {LIMITS.map((line) => (
-        <div key={line} style={{ marginBottom: 22 }}>{line}</div>
-      ))}
-    </div>
+    <Caption x={150} y={100} size={150} lines={BEAT08_CAPTION} />
+    <LimitList />
   </Stage>
 );
 
-const CREDITS = ["Model: Qwen3-4B-Instruct-2507", "Datasets: LLMail-Inject, SQuAD"] as const;
+export const CREDITS = ["Model: Qwen3-4B-Instruct-2507", "Datasets: LLMail-Inject, SQuAD"] as const;
+
+export const Wordmark: React.FC = () => (
+  <div style={{ position: "absolute", left: 0, width: 1920, top: 400, textAlign: "center", fontSize: 200, fontWeight: 700, letterSpacing: "-0.03em", color: INK }}>Glassbox</div>
+);
+
+export const Credits: React.FC<{ lines: readonly string[] }> = ({ lines }) => (
+  <div style={{ position: "absolute", left: 0, width: 1920, bottom: 96, textAlign: "center", fontSize: 26, lineHeight: 1.6, color: "#86868b" }}>
+    {lines.map((line) => (
+      <div key={line}>{line}</div>
+    ))}
+  </div>
+);
 
 export const Beat09: React.FC = () => (
   <Stage>
-    <div style={{ position: "absolute", left: 0, width: 1920, top: 400, textAlign: "center", fontSize: 200, fontWeight: 700, letterSpacing: "-0.03em", color: INK }}>Glassbox</div>
-    <div style={{ position: "absolute", left: 0, width: 1920, bottom: 96, textAlign: "center", fontSize: 26, lineHeight: 1.6, color: "#86868b" }}>
-      {CREDITS.map((line) => (
-        <div key={line}>{line}</div>
-      ))}
-    </div>
+    <Wordmark />
+    <Credits lines={CREDITS} />
   </Stage>
 );
