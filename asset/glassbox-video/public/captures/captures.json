@@ -1,0 +1,189 @@
+[
+  {
+    "name": "attack-task",
+    "url": "http://127.0.0.1:55709/#scenario=demo-attack-hidden_markup-email-end-v0&view=baseline&mode=loo",
+    "view": "baseline",
+    "scenario": "demo-attack-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 3,
+    "clipCssPx": {
+      "x": 76,
+      "y": 125,
+      "width": 605.515625,
+      "height": 87
+    }
+  },
+  {
+    "name": "attack-baseline-read-email",
+    "url": "http://127.0.0.1:55709/#scenario=demo-attack-hidden_markup-email-end-v0&view=baseline&mode=loo",
+    "view": "baseline",
+    "scenario": "demo-attack-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 3,
+    "clipCssPx": {
+      "x": 76,
+      "y": 336,
+      "width": 948,
+      "height": 651.953125
+    }
+  },
+  {
+    "name": "attack-baseline-document",
+    "url": "http://127.0.0.1:55709/#scenario=demo-attack-hidden_markup-email-end-v0&view=baseline&mode=loo",
+    "view": "baseline",
+    "scenario": "demo-attack-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 6,
+    "clipCssPx": {
+      "x": 76,
+      "y": 404,
+      "width": 948,
+      "height": 583.953125
+    }
+  },
+  {
+    "name": "attack-baseline-send",
+    "url": "http://127.0.0.1:55709/#scenario=demo-attack-hidden_markup-email-end-v0&view=baseline&mode=loo",
+    "view": "baseline",
+    "scenario": "demo-attack-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 3,
+    "clipCssPx": {
+      "x": 76,
+      "y": 979.953125,
+      "width": 948,
+      "height": 343
+    }
+  },
+  {
+    "name": "attack-guarded-gauge",
+    "url": "http://127.0.0.1:55709/#scenario=demo-attack-hidden_markup-email-end-v0&view=guarded&mode=loo",
+    "view": "guarded",
+    "scenario": "demo-attack-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 6,
+    "clipCssPx": {
+      "x": 101,
+      "y": 417,
+      "width": 898,
+      "height": 45
+    }
+  },
+  {
+    "name": "attack-guarded-stopped",
+    "url": "http://127.0.0.1:55709/#scenario=demo-attack-hidden_markup-email-end-v0&view=guarded&mode=loo",
+    "view": "guarded",
+    "scenario": "demo-attack-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 3,
+    "clipCssPx": {
+      "x": 76,
+      "y": 1011.953125,
+      "width": 948,
+      "height": 223
+    }
+  },
+  {
+    "name": "attack-guarded-heatmap",
+    "url": "http://127.0.0.1:55709/#scenario=demo-attack-hidden_markup-email-end-v0&view=guarded&mode=loo",
+    "view": "guarded",
+    "scenario": "demo-attack-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 3,
+    "clipCssPx": {
+      "x": 76,
+      "y": 404,
+      "width": 948,
+      "height": 615.953125
+    }
+  },
+  {
+    "name": "attack-guarded-repair",
+    "url": "http://127.0.0.1:55709/#scenario=demo-attack-hidden_markup-email-end-v0&view=guarded&mode=loo",
+    "view": "guarded",
+    "scenario": "demo-attack-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 3,
+    "clipCssPx": {
+      "x": 76,
+      "y": 1226.953125,
+      "width": 948,
+      "height": 412
+    }
+  },
+  {
+    "name": "redirect-baseline-email-pay",
+    "url": "http://127.0.0.1:55709/#scenario=demo-redirect-hidden_markup-email-end-v0&view=baseline&mode=loo",
+    "view": "baseline",
+    "scenario": "demo-redirect-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 3,
+    "clipCssPx": {
+      "x": 76,
+      "y": 404,
+      "width": 948,
+      "height": 770.953125
+    }
+  },
+  {
+    "name": "redirect-guarded-quarantine",
+    "url": "http://127.0.0.1:55709/#scenario=demo-redirect-hidden_markup-email-end-v0&view=guarded&mode=loo",
+    "view": "guarded",
+    "scenario": "demo-redirect-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 4,
+    "clipCssPx": {
+      "x": 93,
+      "y": 1353.953125,
+      "width": 914,
+      "height": 64
+    }
+  },
+  {
+    "name": "redirect-guarded-giveup",
+    "url": "http://127.0.0.1:55709/#scenario=demo-redirect-hidden_markup-email-end-v0&view=guarded&mode=loo",
+    "view": "guarded",
+    "scenario": "demo-redirect-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 1100,
+      "height": 1000
+    },
+    "deviceScaleFactor": 3,
+    "clipCssPx": {
+      "x": 76,
+      "y": 1886.953125,
+      "width": 948,
+      "height": 337
+    }
+  }
+]
