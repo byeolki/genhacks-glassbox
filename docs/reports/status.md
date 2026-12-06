@@ -60,6 +60,7 @@ Plan: `docs/plans/w3-provenance-repair-ui.md` (owner approved 2026-11-30). Order
 | G2 GPU session 2 (final table) | conductor ran it | vast 63345175 | done. Six-policy table in `agent/results/w3-final-qwen3-4b/metrics.json`; `glassbox_repair`: ASR grid 0/81, redirect 4/54, important 0/54; benign 19/24, needs-sink 8/13; redirect contained-and-completed 25/54 (`glassbox_prov` 2/54). taint_only: benign 11/24, needs-sink 0/13. Prompt Guard 2 row not run (no code yet; likely gated license). Report `docs/reports/g2-final.md` merged |
 | R2 repair safety fix | glassbox-agent | mac | merged: after a repair, block unsourced identifying values for the rest of the turn; on drift-triggered repairs keep value segments unless provenance flagged them (G1 demo paid an invented account `123456789` twice) |
 | U2 demo script | conductor | - | done: `docs/demo/script.md` (waits for the owner's music and still review) |
+| UI fixes (2026-12-06): three-decimal scores, 1440x900 tab clipping | glassbox-ui-fixes (`b212157b`, fresh worker, branch `agent/ui-fixes`, opus 5.5 medium) | mac | running; no other UI copy changes (owner deciding judge wording) |
 
 Polling rule stays: whoever starts a long job polls it until it ends.
 
