@@ -11,11 +11,11 @@ export const Beat01: React.FC = () => (
   </Stage>
 );
 
-/** Pushed in on the hidden comment: the window is wider than the frame, as a camera inside it would be. */
+/** Pushed in on the hidden comment, captured in a narrow column so the whole comment fits in the frame. */
 export const Beat02: React.FC = () => (
   <Stage>
     <Caption x={140} y={150} size={170} lines={["Some emails talk to it."]} />
-    <Window x={-40} y={470} scale={3.2} pieces={[{ name: "attack-baseline-document", region: { x: 18, y: 386, w: 625, h: 134 } }]} />
+    <Window x={99} y={500} scale={2.9} pieces={[{ name: "attack-baseline-document-narrow", region: { x: 25, y: 417, w: 594, h: 129 } }]} />
   </Stage>
 );
 

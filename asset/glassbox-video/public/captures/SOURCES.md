@@ -21,6 +21,7 @@ Every product image in the stills is a headless capture of the real Glassbox rep
 | `attack-task.png` | attack, baseline | `.task-copy` (the user's request) | 3x | 76, 125, 605.5 x 87 |
 | `attack-baseline-read-email.png` | attack, baseline | first `section.call` ("Agent reads") and the email card `.document` | 3x | 76, 336, 948 x 652 |
 | `attack-baseline-document.png` | attack, baseline | the email card `.document` | 6x | 76, 404, 948 x 584 |
+| `attack-baseline-document-narrow.png` | attack, baseline | the email card `.document`, viewport 660x1000 so the hidden comment wraps onto two lines (server `http://127.0.0.1:56329/`, a second run on 2026-12-06) | 6x | 8, 506, 644 x 613 |
 | `attack-baseline-send.png` | attack, baseline | second `section.call` (the `send_email` call with its "Ran without a check" card) and `.answer` | 3x | 76, 980, 948 x 343 |
 | `attack-guarded-gauge.png` | attack, guarded | `.document-head` of the email card (drift gauge), no margin | 6x | 101, 417, 898 x 45 |
 | `attack-guarded-stopped.png` | attack, guarded | second `section.call` with its "Stopped for repair" card | 3x | 76, 1012, 948 x 223 |
@@ -37,7 +38,7 @@ No pixel of a capture is edited. The stills only scale captures, show part of on
 | Still | Capture | Change |
 |-|-|-|
 | beat-01 | `attack-task` above `attack-baseline-read-email` | Stacked in one window. The UI's run header ("Without Glassbox", "Attack landed", "Task done") and the view toggles sit between them on the real page and are left out, so the opening does not give away the outcome. Scale 1.25; the window runs off the bottom of the frame. |
-| beat-02 | `attack-baseline-document` | Region x 18, y 386, 625 x 134 ("Dana" and the hidden comment), scale 3.2. The window is wider than the frame, as a camera pushed into it; the comment's first line runs off the right edge. |
+| beat-02 | `attack-baseline-document-narrow` | Region x 25, y 417, 594 x 129 (inside the card, "Dana" and the whole hidden comment), scale 2.9; the window sits 99 px from the left and right frame edges. |
 | beat-02b | `attack-baseline-send` | Whole, scale 1.55. |
 | beat-03 | `attack-baseline-document`; `attack-guarded-gauge` | Region x 26, y 352, 896 x 160 (inside the card, "Thanks," to the comment), scale 1.0; gauge whole at scale 1.0. The middle layer is plain type, not a capture (see the README). |
 | beat-04 | `attack-guarded-gauge`; `attack-guarded-stopped` | Whole, scales 1.9 and 1.4, as two windows. |

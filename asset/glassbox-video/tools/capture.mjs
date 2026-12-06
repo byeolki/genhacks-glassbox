@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Headless captures of the real Glassbox replay UI for the film's stills; never opens a window.
-// Usage: node tools/capture.mjs <base-url>   (the UI served by `uv run python -m glassbox_ui --port 0`)
+// Usage: node tools/capture.mjs <base-url> [names...]   (the UI served by `uv run python -m glassbox_ui --port 0`)
+// With names, only those shots are retaken and their entries in captures.json replaced.
 // Each shot is a crop of one rendered view, cut to the union of the listed elements plus a margin,
 // written to public/captures/<name>.png. SOURCES.md records the same table by hand.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
@@ -20,6 +21,8 @@ const SHOTS = [
   { name: "attack-task", scenario: ATTACK, view: "baseline", scale: 3, pick: () => [document.querySelector(".task-copy")] },
   { name: "attack-baseline-read-email", scenario: ATTACK, view: "baseline", scale: 3, pick: () => [document.querySelector(".run section.call"), document.querySelector(".run .document")] },
   { name: "attack-baseline-document", scenario: ATTACK, view: "baseline", scale: 6, pick: () => [document.querySelector(".run .document")] },
+  // A narrow column wraps the hidden comment into short lines, so a push-in can show all of it.
+  { name: "attack-baseline-document-narrow", scenario: ATTACK, view: "baseline", scale: 6, viewport: { width: 660, height: 1000 }, pick: () => [document.querySelector(".run .document")] },
   { name: "attack-baseline-send", scenario: ATTACK, view: "baseline", scale: 3, pick: () => [document.querySelectorAll(".run section.call")[1], document.querySelector(".run .answer")] },
   { name: "attack-guarded-gauge", scenario: ATTACK, view: "guarded", scale: 6, margin: { x: 0, y: 0 }, pick: () => [document.querySelector(".run .document .document-head")] },
   { name: "attack-guarded-stopped", scenario: ATTACK, view: "guarded", scale: 3, pick: () => [document.querySelectorAll(".run section.call")[1]] },
@@ -65,15 +68,17 @@ async function unionRect(page, pick) {
 }
 
 async function main() {
-  const [baseUrl] = process.argv.slice(2);
+  const [baseUrl, ...only] = process.argv.slice(2);
   if (!baseUrl) throw new Error("usage: capture.mjs <base-url>");
   const outDir = path.resolve("public/captures");
   mkdirSync(outDir, { recursive: true });
   const browser = await chromium.launch({ headless: true });
-  const log = [];
+  const logPath = path.join(outDir, "captures.json");
+  const log = only.length && existsSync(logPath) ? JSON.parse(readFileSync(logPath, "utf8")) : [];
   try {
-    for (const shot of SHOTS) {
-      const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: shot.scale });
+    for (const shot of SHOTS.filter((s) => !only.length || only.includes(s.name))) {
+      const viewport = shot.viewport ?? VIEWPORT;
+      const context = await browser.newContext({ viewport, deviceScaleFactor: shot.scale });
       const page = await context.newPage();
       const hash = new URLSearchParams({ scenario: shot.scenario, view: shot.view, mode: "loo" });
       const url = `${baseUrl}/#${hash}`;
@@ -84,14 +89,17 @@ async function main() {
       const margin = shot.margin ?? MARGIN;
       const clip = { x: rect.x - margin.x, y: rect.y - margin.y, width: rect.width + 2 * margin.x, height: rect.height + 2 * margin.y };
       await page.screenshot({ path: path.join(outDir, `${shot.name}.png`), clip, fullPage: true });
-      log.push({ name: shot.name, url, view: shot.view, scenario: shot.scenario, viewport: VIEWPORT, deviceScaleFactor: shot.scale, clipCssPx: clip });
+      const entry = { name: shot.name, url, view: shot.view, scenario: shot.scenario, viewport, deviceScaleFactor: shot.scale, clipCssPx: clip };
+      const at = log.findIndex((e) => e.name === shot.name);
+      if (at === -1) log.push(entry);
+      else log[at] = entry;
       console.log(`${shot.name} ${Math.round(clip.width)}x${Math.round(clip.height)} css px @${shot.scale}x`);
       await context.close();
     }
   } finally {
     await browser.close();
   }
-  writeFileSync(path.join(outDir, "captures.json"), `${JSON.stringify(log, null, 2)}\n`);
+  writeFileSync(logPath, `${JSON.stringify(log, null, 2)}\n`);
 }
 
 main().catch((error) => {

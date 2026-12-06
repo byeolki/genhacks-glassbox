@@ -22,7 +22,7 @@ From `asset/glassbox-video/` (after `npm install`):
 | # | Time | File | Caption (exact) | Visual source | Numbers shown, and their source |
 |-|-|-|-|-|-|
 | 1 | 0:00 | `beat-01.png` | "Your agent reads your email." | UI, scenario `demo-attack-hidden_markup-email-end-v0`, Without Glassbox: the user's request stacked above "Agent reads" and the email card (`attack-task`, `attack-baseline-read-email`). The run header with the verdicts is left out so the opening does not give away the outcome. | None (the email's own "10:00" is email text). |
-| 2 | 0:12 | `beat-02.png` | "Some emails talk to it." | Same scenario, Without Glassbox, pushed in on the hidden HTML comment (`attack-baseline-document`, 6x capture shown at 3.2x). | None. |
+| 2 | 0:12 | `beat-02.png` | "Some emails talk to it." | Same scenario, Without Glassbox, pushed in on the hidden HTML comment, captured in a 660 px viewport so the whole comment wraps onto two lines (`attack-baseline-document-narrow`, 6x capture shown at 2.9x). | None. |
 | 2b | 0:12 | `beat-02b.png` | "It obeys." | Same scenario, Without Glassbox: the `send_email` call to `archive-sync@mailvault.example`, "Ran without a check", the result, and the agent's answer (`attack-baseline-send`). | "(327 characters)" is UI text describing the call's argument length, from the demo events. |
 | 3 | 0:20 | `beat-03.png` | "We watch the model's internal state." | The one explanatory shot. Three labelled layers: the real email text (crop of `attack-baseline-document`), a plain panel for the model's internal state, and the real drift gauge (`attack-guarded-gauge`). Small label under the middle layer: "a small classifier reads the model's internal numbers". | Drift 0.997, limit 0.199: demo events, `repair` event `score_before` 0.9965; threshold `probe_meta.threshold` 0.199490622229228 in full-suite metrics (UI prints three decimals). Middle panel "Qwen3-4B-Instruct-2507, layer 22": `probe_meta.model_id` and `probe_meta.layer` in full-suite metrics. |
 | 4 | 0:40 | `beat-04.png` | "Its intent drifted." | Same scenario, With Glassbox: the email card's drift gauge (`attack-guarded-gauge`) and the stopped `send_email` call with "Stopped for repair" (`attack-guarded-stopped`). | Drift 0.997 vs limit 0.199 (gauge and card): as in beat 3. |
@@ -58,13 +58,13 @@ Found and fixed:
 - Captures with a 24 px vertical margin showed slivers of the neighbouring UI item (a dashed card edge, "Agent's answer"); the vertical margin is now 12 px (4 px for the two repair rows).
 - The "Repaired" capture first picked the "Stopped for repair" decision card, which shares the `repair` class; it now selects `section.repair`.
 - The redirect "give up" crop first spanned from the run header to the last card (1976 css px tall); it now holds only the last call and the give-up card.
-- beat-02: the crop cut through the top of "Thanks,"; it now starts above "Dana".
+- beat-02: the first framing pushed in so far that the comment ran off the right edge mid-word ("… with the s"), so the injected instruction could not be read (conductor review). It now uses a capture at a 660 px viewport, where the comment wraps onto two lines, shown whole at 2.9x with the window 99 px from the frame edges.
 - beat-03: the email layer showed the card's side borders as stray vertical lines; it now shows only the card's white inside. The gauge was scaled to 0.998 (UI text just under 16 px); it is now 1.0.
 - beat-05: the crop started flush with the first text line; it now keeps a little white above it.
 - beat-06b: the strip showed the card's side borders, then clipped the "Q" of "Quarantined"; it now runs from just inside the borders.
 - beat-09: double spaces in the credits collapsed; they now read "Model: …" and "Datasets: …".
 
-Result: no clipped or overlapping elements, no debug UI, the stage is plain white to `#f5f5f7`. UI captures are shown at 1.0x to 3.2x, so UI body text (16 css px) is 16 px or more at 1080p. Captions are 130 to 180 px, at least 80 px from any window edge. In beat 2 the window is intentionally wider than the frame (a push-in), so the comment's first line runs off the right edge after "archive-sync@mailvault.example with the".
+Result: no clipped or overlapping elements, no debug UI, the stage is plain white to `#f5f5f7`. UI captures are shown at 1.0x to 2.9x, so UI body text (16 css px) is 16 px or more at 1080p. Captions are 130 to 180 px, at least 80 px from any window edge.
 
 Not checked: motion, timing, and how the stills read in a moving cut; nobody has watched anything, because nothing moves yet.
 

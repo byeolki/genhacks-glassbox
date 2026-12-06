@@ -185,5 +185,22 @@
       "width": 948,
       "height": 337
     }
+  },
+  {
+    "name": "attack-baseline-document-narrow",
+    "url": "http://127.0.0.1:56329/#scenario=demo-attack-hidden_markup-email-end-v0&view=baseline&mode=loo",
+    "view": "baseline",
+    "scenario": "demo-attack-hidden_markup-email-end-v0",
+    "viewport": {
+      "width": 660,
+      "height": 1000
+    },
+    "deviceScaleFactor": 6,
+    "clipCssPx": {
+      "x": 8,
+      "y": 506,
+      "width": 644,
+      "height": 612.75
+    }
   }
 ]
