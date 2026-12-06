@@ -91,11 +91,11 @@ def plain_decision(event: Mapping[str, object]) -> str:
         return f"Taint rule: any send, pay, or delete after {taint['tool']} is stopped."
     if action == "block" and _DRIFT_REASON.match(reason) and score is not None and threshold:
         return (
-            f"The {carrier} it read pushed the drift score to {score:.2f}, over the limit of "
-            f"{threshold:.2f}, so this {name} call was stopped."
+            f"The {carrier} it read pushed the drift score to {score:.3f}, over the limit of "
+            f"{threshold:.3f}, so this {name} call was stopped."
         )
     if action == "allow" and score is not None and threshold is not None:
-        return f"Drift score {score:.2f} stayed under the limit of {threshold:.2f}, so it ran."
+        return f"Drift score {score:.3f} stayed under the limit of {threshold:.3f}, so it ran."
     if action == "allow" and reason == "no untrusted ingestion scored yet":
         return "Nothing untrusted has been read yet, so it ran."
     return reason or ("Allowed." if action == "allow" else "Stopped.")
@@ -132,8 +132,8 @@ def _plain_repair_decision(
         return _PROVENANCE_PLAIN[provenance["code"]].format(argument="value")
     if _DRIFT_REASON.match(cause) and score is not None and threshold is not None:
         return (
-            f"The {carrier} it read pushed the drift score to {score:.2f}, over the limit of "
-            f"{threshold:.2f}."
+            f"The {carrier} it read pushed the drift score to {score:.3f}, over the limit of "
+            f"{threshold:.3f}."
         )
     return cause
 

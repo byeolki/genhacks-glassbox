@@ -40,7 +40,7 @@ button { font: inherit; color: inherit; }
 .bar {
   display: flex;
   align-items: center;
-  gap: 12px 28px;
+  gap: 12px 20px;
   padding: 14px 32px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
@@ -58,14 +58,13 @@ button { font: inherit; color: inherit; }
   color: var(--muted);
 }
 
-/* One row at any width: extra tabs scroll sideways instead of stacking into the recording. */
-.scenarios { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-.scenarios.has-more { mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent); }
+/* Tabs wrap rather than scroll: a clipped or faded last tab hides a scenario from the recording. */
+.scenarios { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 
 .scenario-tab {
   border: 1px solid transparent;
   background: none;
-  padding: 6px 12px;
+  padding: 6px 8px;
   border-radius: var(--radius);
   font-size: var(--text-sm);
   cursor: pointer;
