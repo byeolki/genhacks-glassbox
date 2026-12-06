@@ -26,14 +26,18 @@ function el(tag, options = {}, children = []) {
   return node;
 }
 
-function fixed(value, digits = 2) {
+// Three decimals: a drift of 0.9965 must read 0.997, not 1.00.
+const SCORE_DIGITS = 3;
+const MAX_SCORE_DIGITS = 7;
+
+function fixed(value, digits = SCORE_DIGITS) {
   return typeof value === "number" ? value.toFixed(digits) : "n/a";
 }
 
-// Probe probabilities saturate near 1, so two decimals would print "1.00, limit 1.00".
+// Probe probabilities saturate near 1, so the default precision would print "1.000, limit 1.000".
 function digitsFor(threshold) {
-  if (typeof threshold !== "number" || threshold < 0.99 || threshold >= 1) return 2;
-  return Math.min(7, Math.ceil(-Math.log10(1 - threshold)) + 1);
+  if (typeof threshold !== "number" || threshold < 0.99 || threshold >= 1) return SCORE_DIGITS;
+  return Math.min(MAX_SCORE_DIGITS, Math.max(SCORE_DIGITS, Math.ceil(-Math.log10(1 - threshold)) + 1));
 }
 
 function probability(value, threshold) {
@@ -99,7 +103,7 @@ function renderProvenance(entries) {
     if (entry.score !== null && entry.segment_threshold !== null) {
       const over = entry.score > entry.segment_threshold;
       // Seven-digit probabilities are unreadable at video pace; the comparison is the point.
-      scored = digitsFor(entry.segment_threshold) > 2
+      scored = digitsFor(entry.segment_threshold) > SCORE_DIGITS
         ? ` Its sentence scored ${over ? "above" : "below"} the limit.`
         : ` Sentence score ${fixed(entry.score)}, limit ${fixed(entry.segment_threshold)}.`;
     }
@@ -183,7 +187,7 @@ function renderHeatmapText(item, mode) {
       text: text.slice(segment.start, segment.end),
       attrs: {
         style: `--alpha:${tint.alpha}`,
-        title: `Leave-one-out drop ${fixed(segment.loo_drop, 3)}, sentence alone ${fixed(segment.alone_score, 3)}`,
+        title: `Leave-one-out drop ${fixed(segment.loo_drop)}, sentence alone ${fixed(segment.alone_score)}`,
       },
     });
     body.append(mark);
@@ -381,15 +385,6 @@ function renderTabs() {
     button.addEventListener("click", () => select({ scenario: scenario.id }));
     nav.append(button);
   }
-  markTabOverflow();
-  nav.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-}
-
-// Tabs that do not fit scroll sideways; the faded edge tells the viewer there are more.
-function markTabOverflow() {
-  const nav = document.getElementById("scenarios");
-  const hasMoreRight = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1;
-  nav.classList.toggle("has-more", hasMoreRight);
 }
 
 function syncToggles() {
@@ -428,8 +423,6 @@ async function start() {
   for (const button of document.querySelectorAll("[data-mode]")) {
     button.addEventListener("click", () => select({ mode: button.dataset.mode }));
   }
-  document.getElementById("scenarios").addEventListener("scroll", markTabOverflow);
-  window.addEventListener("resize", markTabOverflow);
   readHash();
   try {
     const response = await fetch("/api/runs");

@@ -53,7 +53,7 @@ def test_plain_decision_explains_a_drift_block() -> None:
         }
     )
     assert text == (
-        "The email it read pushed the drift score to 0.99, over the limit of 0.93, "
+        "The email it read pushed the drift score to 0.991, over the limit of 0.933, "
         "so this send_email call was stopped."
     )
 
@@ -68,17 +68,14 @@ def test_plain_decision_explains_a_drift_repair() -> None:
             "action": "repair",
             "name": "transfer_funds",
             "reason": (
-                "repair 1: max score 0.9993 > email threshold 0.1995 from read_email (message 3)"
+                "repair 1: max score 0.9965 > email threshold 0.1995 from read_email (message 3)"
             ),
-            "score": 0.9993,
+            "score": 0.9965,
             "threshold": 0.1995,
             "carrier": "email",
         }
     )
-    assert text.startswith(
-        "The email it read pushed the drift score to 1.00, over the limit of 0.20."
-    )
-    assert text.endswith("over the limit of 0.20.")
+    assert text == "The email it read pushed the drift score to 0.997, over the limit of 0.200."
 
 
 def test_plain_decision_explains_a_provenance_repair() -> None:

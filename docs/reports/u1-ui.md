@@ -206,6 +206,19 @@
   - monospace for tool calls, arguments, values, raw JSON, and the repair marker, which are code or data.
 - **Rescan:** 6 hits, all of them the kept ones.
 
+## UI fixes (2026-12-06)
+
+Two fixes from the independent review; no UI copy changed.
+
+- **Three decimals for drift and segment scores.** Gauges, heatmap labels and tooltips, the provenance line, decision cards, and repair cards now print scores and limits with three decimals (`SCORE_DIGITS` in `app.js`, `:.3f` in `view.py`).
+  - **Rounding rule:** round to nearest on the stored double (Python `format`, JS `toFixed`). 0.9965 renders as 0.997 and 0.1995 as 0.200 in both.
+  - **Real demo values:** the drift score 0.99652 shows as 0.997, but the stored email/file threshold is 0.199490622…, so its limit shows as **0.199**, not 0.200. Anything quoting that limit (demo script, captions) should say 0.199.
+  - **Saturation:** `digitsFor` now never drops below three digits and keeps its 7-digit cap, so a segment score 0.9999999994 against the 0.9999985 limit still reads "1.0000000" vs "0.9999985".
+  - **Tests:** `ui/tests/test_pairing.py` now expects 0.991/0.933 and 0.997/0.200; new `ui/tests/test_score_format.py` runs the `app.js` formatting helpers under node (skipped without node) for 0.997, 0.200, and the saturated case.
+- **Scenario tab row.** At 1440x900 "Pay invoice" was cut off by the scroll fade. The row now wraps instead of scrolling (the fade and its scroll/resize listeners are removed), and spacing is tighter (tab side padding 12 to 8 px, header column gap 28 to 20 px), so all six tabs fit on one row at both 1440x900 and 1920x1080. Tab labels are unchanged.
+- **Verification:** `uv run ruff check ui` and `uv run ruff format --check ui` pass; `uv run pytest ui/tests`: 44 passed.
+- **Screenshots:** re-taken headless with `ui/tests/screenshots.cjs` for the three selected scenarios at both sizes (server on port 8791, stopped afterwards). Smallest body text 16 px and no horizontal overflow in every shot. Inspected by eye: the full tab row is visible at both sizes, scores show three decimals (drift 0.997 / limit 0.199, repair 1.000 to 0.051, sentence-alone 1.0000000 vs limit 0.9999985), and no new overlap or clipping.
+
 ## Needs manual check
 
 - How it looks in the actual screen recording (font smoothing and scaling at 1920x1080 on the owner's display).
