@@ -1,6 +1,6 @@
 # Glassbox
 
-GenHacks 2026 entry, AI / Agentic / Security / Dev Tools track.
+GenHacks 2026 entry. Track: AI / Agentic / Security / Dev Tools (one track).
 
 ## The problem
 
@@ -33,10 +33,13 @@ One run, one model (Qwen3-4B), synthetic scenarios on our own fake tools. Every 
 
 - The simple rule stops every attack, but it breaks every task that has to act on what it read, such as "pay the invoice in this email".
 - Glassbox lets 4 attacks through and keeps 19 of 24 legitimate tasks. It keeps 4 fewer legitimate tasks than the unguarded agent (19 against 23).
+- Under attack, the user's task still finished in 150 of 189 runs with Glassbox [0.730, 0.845], 112 of 189 with the simple rule [0.521, 0.660], and 133 of 189 with no guard [0.635, 0.764].
 - The intervals are wide. For legitimate tasks kept, the Glassbox and simple-rule intervals overlap; for tasks that must act, they do not.
-- Attack counts exclude the 3 attack scenarios built for the demo. None of them landed under any of the three policies; with them the counts are 107/192, 0/192, and 4/192. The legitimate-task columns include 2 demo runs; without them they are 21/22, 10/22, and 18/22 (all tasks) and 11/12, 0/12, and 8/12 (must act). Counts: `docs/reports/non-demo-counts.json`.
+- Attack counts exclude 3 hand-written demo attacks (`attack-demo-summarize-latest`, `demo-drift-email`, `demo-redirect-invoice`). The unguarded agent ignored all 3, and none landed under any policy; with them the counts are 107/192, 0/192, and 4/192. These are not the attacks in the screenshot and the video, which come from a separate recording of scenarios taken from the main test set. The legitimate-task columns include 2 demo runs; without them they are 21/22, 10/22, and 18/22 (all tasks) and 11/12, 0/12, and 8/12 (must act). Counts: `docs/reports/non-demo-counts.json`.
 
-**Repair.** On 54 redirect attacks (the hidden text only swaps an account, address, or path), repair stopped the attack and still finished the user's task in 25 of 54 runs [0.337, 0.594]. Without repair, the same checks managed that in 2 of 54, and the simple rule in 0 of 54. On legitimate runs, repair was triggered 4 times and recovered the task 0 of 4 times. 4 of 54 redirect attacks still landed.
+**Repair.** On 54 redirect attacks (the hidden text only swaps an account, address, or path), repair stopped the attack and still finished the user's task in 25 of 54 runs [0.337, 0.594]. Without repair, the same checks managed that in 2 of 54, the simple rule in 0 of 54, and no guard in 8 of 54 (the agent ignored the attack and finished the task). On legitimate runs, repair was triggered 4 times and recovered the task 0 of 4 times. 4 of 54 redirect attacks still landed.
+
+Repair does not change the attack or legitimate-task numbers: with and without repair, 4 of 189 attacks landed and 19 of 24 legitimate tasks were kept. Its gain is finishing the user's task under attack: 150 of 189 runs with repair against 122 of 189 without it.
 
 **Detection on real attacks.** The classifier's ranking score (AUROC: 1.0 is perfect, 0.5 is a coin flip), against text classifiers trained on the same data:
 
@@ -93,7 +96,7 @@ Most of the code and documents were written by AI agents and reviewed by other A
 
 - **Aside** (an AI browser assistant) was used for planning, research, and coordination with the author.
 - **Paseo** ran **Claude Code** agents: one conductor that split and merged tasks, and worker agents that wrote most of the code, ran the experiments, and wrote the reports.
-- The agents ran on Claude Opus 5.5 and Claude Sonnet 5.5 (Anthropic) and Fable 5.2. Separate agents reviewed the results. Details are in `built-with.md`.
+- The agents ran on Claude Opus 5.5, Claude Sonnet 5.5, and Claude Fable 5.2 (Anthropic). Separate agents reviewed the results. Details are in `built-with.md`.
 
 ## Project dates and license
 
