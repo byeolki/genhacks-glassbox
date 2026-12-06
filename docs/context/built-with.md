@@ -26,3 +26,18 @@ Every library, model, dataset, API, and AI tool used. Required by the contest ru
 | Qwen3-4B-Instruct-2507 (Alibaba Qwen, Apache-2.0; revision cdbee75f) | Model | Agent and probe model for all final results (bf16; rented RTX 5090 for final runs, Apple MPS in development) |
 | Playwright (`playwright-core`, headless Chromium) | Dev tool | Headless screenshots of the demo UI for the visual check |
 | vast.ai | Cloud GPU | Rented RTX 5090 for the 4B extraction, training, and final runs |
+| Aside | AI tool | AI browser assistant: planning, research, citation checks, coordination with the author, and the judge-facing documents through its agents |
+| Paseo | AI tool | Runs and coordinates the Claude Code agents: one conductor plus worker agents in separate git worktrees |
+| Claude Opus 5.5 and Claude Sonnet 5.5 (Anthropic); Fable 5.2 | AI model | Models behind the Aside, conductor, worker, and reviewer agents; Fable 5.2 ran independent reviews |
+| Video editing tool | AI tool / tool | TBD (the demo video is not made yet) |
+| Music | Asset | TBD (track and license not chosen yet) |
+
+## AI tools disclosure
+
+Most of the code, experiments, and documents in this repository were produced by AI agents. The author set the goals, made the decisions, and approved every GPU run.
+
+- **Aside**, an AI browser assistant, talked with the author. It did planning, research, and coordination, and its agents drafted the judge-facing documents.
+- **Paseo** ran **Claude Code** agents: a conductor that split plans into tasks, merged results, and kept `docs/reports/status.md` current, and worker agents (`ml`, `agent`, `ui`, and short-lived task workers) that wrote most of the code, ran the experiments, and wrote the reports in `docs/reports/`. Roles and rules are in `CLAUDE.md` and `docs/context/paseo.md`.
+- **Reviews** were done by separate agents that did not write the work under review, for example a Fable 5.2 reviewer on the judge-facing documents (`docs/reports/status.md`).
+- The models listed for these agents are Claude Opus 5.5, Claude Sonnet 5.5, and Fable 5.2. The repository does not record which model ran each individual agent.
+- Video and music tools: TBD.
