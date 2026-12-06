@@ -1,6 +1,39 @@
 # Status
 
-Updated: 2026-12-01 (conductor)
+Updated: 2026-12-06 (Aside)
+
+## Judge-facing review (2026-12-06, Aside)
+
+- **Independent review:** a fresh Fable 5.2 reviewer inspected README, `docs/demo/script.md`, `docs/reports/g2-final.md`, `docs/reports/w3-summary.md`, and `docs/context/built-with.md` against the artifacts. Every headline number in the script matches its metrics file.
+- **Applied (dfa29bd):**
+  - script time overlap fixed (0:12-0:20);
+  - gauge 1.00 changed to 0.997 (the script itself forbids showing a perfect metric);
+  - "inbox list" shot replaced with the actual email card;
+  - score 0.0 changed to 0.00;
+  - metric key paths corrected;
+  - en dashes replaced;
+  - built-with: Qwen3-4B row corrected to the RTX 5090 final runs, vast.ai row added;
+  - g2-final em-dash cells changed to n/a.
+- **Sent to the conductor:** the UI shows three decimals for scores, and the clipped 1440 px scenario tab is fixed.
+- **Owner decisions pending:**
+  1. Which baseline to show: plain TF-IDF 0.835, or slot-masked 0.918. The w2b probe was already 0.990.
+  2. Framing of "107 -> 4": the simple rule gets 0/192 but keeps 11/24 tasks. Exclude or footnote the 3 demo attacks.
+  3. Whether to show small-sample intervals (8/13 is [0.36, 0.82]).
+  4. Which limits go on the judge page:
+     - needs open weights;
+     - synthetic scenarios only;
+     - threshold flags 67% of held-out clean examples;
+     - TF-IDF wins on `payload_only` and `hidden_markup`.
+  5. Put numbers next to "repairs the run": 25/54 redirects completed, 0/4 benign repairs recovered.
+  6. Wording: replace "read the model's mind" and "Not solved. Measurably better.", explain AUROC in plain words, cut beat density at 1:55-2:35.
+  7. Verify the citations arXiv 2602.00750 and Nasr et al. 2026 before they go on screen.
+- **Missing before submission:**
+  - a judge README: problem, screenshot, results table, limits, how to run, prior work;
+  - full AI tool disclosure (Aside, Paseo multi-agent setup, models, video and music tools);
+  - a Devpost text draft;
+  - the video and its music license;
+  - a public repo (local `main` is far ahead of `origin`; the repo is private), plus a LICENSE.
+  - Push and visibility changes need the owner's order.
 
 ## Week 3 (done; summary `docs/reports/w3-summary.md`): redirect defense, localization and repair, demo UI
 
