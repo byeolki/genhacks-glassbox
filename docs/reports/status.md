@@ -35,6 +35,14 @@ Updated: 2026-12-06 (Aside)
   - a public repo (local `main` is far ahead of `origin`; the repo is private), plus a LICENSE.
   - Push and visibility changes need the owner's order.
 
+## Submitted (2026-12-06 20:17 KST, Aside, on the owner's order)
+
+- **Devpost project:** https://devpost.com/software/glassbox-z7xn08. It is submitted to GenHacks; track "AI, Agentic Systems, Cybersecurity, and Dev Tools". It stays editable until 2026-12-26 17:00 ET.
+- **Video:** https://youtu.be/ANnpGUesV-s. Public and embeddable, 2:54. The YouTube copyright check found no issue at upload.
+  - **Music:** "Can't Stop My Feet !" by Loyalty Freak Music (CC0). The owner first picked AJR "Bang!" and switched to CC0 over the copyright risk.
+  - Nobody has listened to the audio for vocals.
+- **Code:** https://github.com/byeolki/genhacks-glassbox, public since 2026-12-06, with an MIT LICENSE.
+
 ## Judge-facing documents (2026-12-06, Aside)
 
 - **Written:** README for judges, `docs/devpost/draft.md`, revised `docs/demo/script.md`, `docs/context/citations.md` (all citations verified online), `docs/context/number-trace.md`, LICENSE (MIT, local only), and full AI disclosure in `built-with.md`. Tentative copy decisions are in `docs/context/judge-copy-decisions.md`.
@@ -46,10 +54,7 @@ Updated: 2026-12-06 (Aside)
   - loss breakdown;
   - novelty sentence, with Dong et al. described as broader;
   - citation scope.
-- **Still open (owner):**
-  - demo video and music;
-  - push and public visibility of the repo (code link);
-  - final Devpost submission.
+- **Still open:** none. Everything was submitted on 2026-12-06.
 
 ## Week 3 (done; summary `docs/reports/w3-summary.md`): redirect defense, localization and repair, demo UI
 
