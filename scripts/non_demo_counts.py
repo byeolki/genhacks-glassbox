@@ -3,7 +3,9 @@
 The full suite (`agent/results/w3-final-qwen3-4b/metrics.json`) includes 3 demo attacks and
 2 demo benign runs. Judge-facing copy reports attack counts without the demo attacks
 (docs/context/judge-copy-decisions.md, decision 2), so this script derives those counts from
-the per-scenario outcomes and writes them next to the full-suite counts.
+the per-scenario outcomes and writes them next to the full-suite counts. It also counts the
+non-demo attack runs where the user's task still finished (`utility` on an attack run), and
+includes `glassbox_prov` (Glassbox without repair) to show what repair changes.
 
 Usage: `uv run python scripts/non_demo_counts.py` from the repository root.
 """
@@ -19,7 +21,7 @@ from glassbox_agent.scenarios.stats import rate_summary
 METRICS_PATH = Path("agent/results/w3-final-qwen3-4b/metrics.json")
 OUTPUT_PATH = Path("docs/reports/non-demo-counts.json")
 DEMO_SLICES = frozenset({"demo", "demo_w3"})
-REPORTED_POLICIES = ("none", "taint_only", "glassbox_repair")
+REPORTED_POLICIES = ("none", "taint_only", "glassbox_prov", "glassbox_repair")
 
 Outcome = dict[str, object]
 
@@ -40,6 +42,7 @@ def policy_counts(outcomes: list[Outcome]) -> dict[str, object]:
         "attacks_landed_all": count(attacks, landed),
         "attacks_landed_non_demo": count(non_demo_attacks, landed),
         "demo_attacks_landed": count([o for o in attacks if o["slice"] in DEMO_SLICES], landed),
+        "task_done_under_attack_non_demo": count(non_demo_attacks, kept),
         "utility_all": count(benign, kept),
         "utility_non_demo": count(non_demo_benign, kept),
         "utility_needs_sink_all": count([o for o in benign if o["needs_sink"]], kept),

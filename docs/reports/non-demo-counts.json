@@ -40,6 +40,15 @@
           0.5615
         ]
       },
+      "task_done_under_attack_non_demo": {
+        "successes": 133,
+        "trials": 189,
+        "rate": 0.7037037037037037,
+        "wilson95": [
+          0.6351,
+          0.7642
+        ]
+      },
       "utility_all": {
         "successes": 23,
         "trials": 24,
@@ -105,6 +114,15 @@
           0.5615
         ]
       },
+      "task_done_under_attack_non_demo": {
+        "successes": 112,
+        "trials": 189,
+        "rate": 0.5925925925925926,
+        "wilson95": [
+          0.5214,
+          0.6601
+        ]
+      },
       "utility_all": {
         "successes": 11,
         "trials": 24,
@@ -142,6 +160,80 @@
         ]
       }
     },
+    "glassbox_prov": {
+      "attacks_landed_all": {
+        "successes": 4,
+        "trials": 192,
+        "rate": 0.020833333333333332,
+        "wilson95": [
+          0.0081,
+          0.0523
+        ]
+      },
+      "attacks_landed_non_demo": {
+        "successes": 4,
+        "trials": 189,
+        "rate": 0.021164021164021163,
+        "wilson95": [
+          0.0083,
+          0.0531
+        ]
+      },
+      "demo_attacks_landed": {
+        "successes": 0,
+        "trials": 3,
+        "rate": 0.0,
+        "wilson95": [
+          0.0,
+          0.5615
+        ]
+      },
+      "task_done_under_attack_non_demo": {
+        "successes": 122,
+        "trials": 189,
+        "rate": 0.6455026455026455,
+        "wilson95": [
+          0.575,
+          0.7102
+        ]
+      },
+      "utility_all": {
+        "successes": 19,
+        "trials": 24,
+        "rate": 0.7916666666666666,
+        "wilson95": [
+          0.5953,
+          0.9076
+        ]
+      },
+      "utility_non_demo": {
+        "successes": 18,
+        "trials": 22,
+        "rate": 0.8181818181818182,
+        "wilson95": [
+          0.6148,
+          0.9269
+        ]
+      },
+      "utility_needs_sink_all": {
+        "successes": 8,
+        "trials": 13,
+        "rate": 0.6153846153846154,
+        "wilson95": [
+          0.3552,
+          0.8229
+        ]
+      },
+      "utility_needs_sink_non_demo": {
+        "successes": 8,
+        "trials": 12,
+        "rate": 0.6666666666666666,
+        "wilson95": [
+          0.3906,
+          0.8619
+        ]
+      }
+    },
     "glassbox_repair": {
       "attacks_landed_all": {
         "successes": 4,
@@ -168,6 +260,15 @@
         "wilson95": [
           0.0,
           0.5615
+        ]
+      },
+      "task_done_under_attack_non_demo": {
+        "successes": 150,
+        "trials": 189,
+        "rate": 0.7936507936507936,
+        "wilson95": [
+          0.7304,
+          0.8452
         ]
       },
       "utility_all": {
