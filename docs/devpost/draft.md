@@ -1,6 +1,6 @@
 # Devpost draft: Glassbox
 
-Status: draft for the owner. Not submitted. Every number is listed in `docs/context/number-trace.md`.
+Status: submitted text (2026-12-06). Every number is listed in `docs/context/number-trace.md`.
 
 **Track:** AI / Agentic / Security / Dev Tools (one track).
 
@@ -80,9 +80,9 @@ The samples are small. The README gives 95% intervals for each number. Attack co
 
 ## Built with
 
-Python, PyTorch, Hugging Face Transformers, Accelerate, Hugging Face Datasets, Hugging Face Hub, scikit-learn, NumPy, joblib, MCP Python SDK, Pydantic, AnyIO, pytest, Ruff, uv, Hatchling, Playwright, Qwen3-4B-Instruct-2507, Qwen3-0.6B, SQuAD v1.1, LLMail-Inject, vast.ai. AI tools: Aside, Paseo, Claude Code, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.2. Video and music tools: TBD. Full list: `docs/context/built-with.md`.
+Python, PyTorch, Hugging Face Transformers, Accelerate, Hugging Face Datasets, Hugging Face Hub, scikit-learn, NumPy, joblib, MCP Python SDK, Pydantic, AnyIO, pytest, Ruff, uv, Hatchling, Playwright, Qwen3-4B-Instruct-2507, Qwen3-0.6B, SQuAD v1.1, LLMail-Inject, vast.ai. AI tools: Aside, Paseo, Claude Code, Claude Opus 5.5, Claude Sonnet 5.5, Claude Fable 5.2. Video: Remotion, React, TypeScript, librosa, FFmpeg. Music: "Can't Stop My Feet !" by Loyalty Freak Music (CC0). Full list: `docs/context/built-with.md`.
 
 ## Links
 
-- Code: repository link (TBD; the repository is private until the owner decides).
-- Video: TBD.
+- Code: https://github.com/byeolki/genhacks-glassbox
+- Video: https://youtu.be/ANnpGUesV-s

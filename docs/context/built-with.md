@@ -45,4 +45,4 @@ Most of the code, experiments, and documents in this repository were produced by
 - **Paseo** ran **Claude Code** agents: a conductor that split plans into tasks, merged results, and kept `docs/reports/status.md` current, and worker agents (`ml`, `agent`, `ui`, and short-lived task workers) that wrote most of the code, ran the experiments, and wrote the reports in `docs/reports/`. Roles and rules are in `CLAUDE.md` and `docs/context/paseo.md`.
 - **Reviews** were done by separate agents that did not write the work under review, for example a Claude Fable 5.2 reviewer on the judge-facing documents (`docs/reports/status.md`).
 - The models listed for these agents are Claude Opus 5.5, Claude Sonnet 5.5, and Claude Fable 5.2 (all Anthropic). The repository does not record which model ran each individual agent.
-- Video and music tools: TBD.
+- Video and music: the demo cut is built in code with Remotion; music is a CC0 track (rows above).
